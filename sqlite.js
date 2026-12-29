@@ -1,3 +1,4 @@
+import { tr } from "./lang.js";
 // Reads tables out of a SQLite file, in the browser, without changing it.
 // Just what a ledger backup needs: ordinary tables, any row length. Throws
 // when the file is something else or part of it is missing.
@@ -7,12 +8,12 @@ export function openDatabase(buffer) {
   const bytes = new Uint8Array(buffer), view = new DataView(buffer);
   const magic = "SQLite format 3\0";
   if (bytes.length < 512 || [...magic].some((c, i) => bytes[i] !== c.charCodeAt(0))) {
-    throw new Error("這不是記帳 App 的備份檔。");
+    throw new Error(tr`這不是記帳 App 的備份檔。`);
   }
-  const damaged = () => new DamagedFile("這個備份檔不完整或已損壞。請換一個，或等 iCloud 下載完再試。");
+  const damaged = () => new DamagedFile(tr`這個備份檔不完整或已損壞。請換一個，或等 iCloud 下載完再試。`);
   const pageSize = view.getUint16(16) === 1 ? 65536 : view.getUint16(16);
   const usable = pageSize - bytes[20];
-  if (view.getUint32(56) > 1) throw new Error("看不懂這個檔案的文字編碼。");
+  if (view.getUint32(56) > 1) throw new Error(tr`看不懂這個檔案的文字編碼。`);
   // The header says how many pages there should be; a download cut short has fewer
   if (bytes.length < view.getUint32(28) * pageSize || bytes.length % pageSize) throw damaged();
   const text = new TextDecoder("utf-8");

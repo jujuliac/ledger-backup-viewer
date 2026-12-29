@@ -9,17 +9,17 @@ import {
   money, primaryBudget, signed, subTotals, totals,
 } from "./ledger.js";
 import { tabBar } from "./tabbar.js";
+import { tr, monthName, WEEKDAYS, choice, pickLanguage } from "./lang.js";
 
 export { el };
 
 const firstOf = (date) => new Date(date.getFullYear(), date.getMonth(), 1);
 const later = (month, by) => new Date(month.getFullYear(), month.getMonth() + by, 1);
 const sameDay = (a, b) => a && b && a.toDateString() === b.toDateString();
-const monthName = (month) => `${month.getMonth() + 1}月`;
 const short = (date) => `${date.getMonth() + 1}/${date.getDate()}`;
 const percent = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 const SETTINGS = "ledger-backup.view";
-const GROUPS = { investment: ["投資", 0x7ce0b5], crypto: ["加密貨幣", 0xf7b955], cash: ["現金與銀行", 0xc9cddb] };
+const GROUPS = { investment: [tr`投資`, 0x7ce0b5], crypto: [tr`加密貨幣`, 0xf7b955], cash: [tr`現金與銀行`, 0xc9cddb] };
 const EMPTY = { categories: [], budgets: [], assets: [], entries: [], rules: [], snapshots: [], extras: null };
 
 // The app's top edge: the page's own background over what scrolls under the header
@@ -92,21 +92,22 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
 
   // ---------- Pieces ----------
 
+  const categoryName = (name) => name === "未分類" ? tr`未分類` : name;
   const chevron = () => el("span.chevron", {}, mark("ui.next"));
   const swatch = (color, opacity = 1) => el("i.dot", { css: { background: typeof color === "number" ? `#${color.toString(16).padStart(6, "0")}` : color, opacity } });
 
   function monthHeader(at, move, { aside = null, trailing = [] } = {}) {
     const now = at >= firstOf(new Date());
     return el(".month-head", {},
-      el(".titles", {}, el("span.year", {}, String(at.getFullYear()), aside ? el("small", {}, ` · ${aside}`) : null), el("h1", {}, monthName(at))),
+      el(".titles", {}, el("span.year", {}, String(at.getFullYear()), aside ? el("small", {}, ` · ${aside}`) : null), el("h1", {}, monthName(at.getMonth() + 1))),
       el(".pill", {},
-        el("button", { "aria-label": "上個月", onclick: act(() => move(later(at, -1))) }, mark("ui.prev")), el("i"),
-        el("button", { "aria-label": "下個月", disabled: now, onclick: act(() => move(later(at, 1))) }, mark("ui.next"))),
+        el("button", { "aria-label": tr`上個月`, onclick: act(() => move(later(at, -1))) }, mark("ui.prev")), el("i"),
+        el("button", { "aria-label": tr`下個月`, disabled: now, onclick: act(() => move(later(at, 1))) }, mark("ui.next"))),
       trailing);
   }
 
   const back = (title, ...trailing) => el(".sticky.page-head", {},
-    el("button.round", { "aria-label": "返回", onclick: () => history.back() }, mark("ui.prev")), el("h2", {}, title), el("span.end", {}, trailing));
+    el("button.round", { "aria-label": tr`返回`, onclick: () => history.back() }, mark("ui.prev")), el("h2", {}, title), el("span.end", {}, trailing));
 
   const amountOf = (e) => (e.kind === "income" ? signed(e.amountCents) : e.kind === "investment" ? money(e.amountCents) : money(-e.amountCents));
 
@@ -115,13 +116,13 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
     const off = e.kind === "expense" && !e.isShared && (e.pending ? !budget && ledger.budgets.length : !budget && !e.countsTowardBudget);
     const details = [
       dated ? short(e.date) : null, e.name && e.name !== title ? e.name : null,
-      e.kind === "investment" ? "投資轉出" : null, !top && off ? "不計入預算" : null, !top && budget && !budget.isPrimary && e.kind === "expense" ? budget.name : null,
+      e.kind === "investment" ? tr`投資轉出` : null, !top && off ? tr`不計入預算` : null, !top && budget && !budget.isPrimary && e.kind === "expense" ? budget.name : null,
       e.currency && e.currency !== "TWD" && e.originalCents ? `${e.currency} ${money(e.originalCents)}` : null,
-      e.isAutomatic ? "自動記錄" : null, e.pending ? note(e.pending) : null,
+      e.isAutomatic ? tr`自動記錄` : null, e.pending ? note(e.pending) : null,
     ].filter(Boolean).join(" · ");
     return el("button.row", { onclick: () => { haptic(); closeSheet(); if (e.pending) record(e.pending); else locked(e); } },
       badge(e.leafSymbol ?? e.symbol, e.colorHex),
-      el("span.what", {}, el("b", {}, title), details ? el("small", {}, details) : null),
+      el("span.what", {}, el("b", {}, categoryName(title)), details ? el("small", {}, details) : null),
       el(`span.amount.${e.kind}`, {}, amountOf(e),
         top ? el("small", {}, budget ? el("span", { color: budget.colorHex }, budget.name) : null, e.account ? el("span.link", {}, e.account) : null) : null));
   }
@@ -131,10 +132,10 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
     for (const e of found) groups.set(e.date.toDateString(), [...(groups.get(e.date.toDateString()) ?? []), e]);
     const today = new Date(), yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
     return [...groups.values()].map((day) => {
-      const date = day[0].date, word = sameDay(date, today) ? "今天" : sameDay(date, yesterday) ? "昨天" : null;
+      const date = day[0].date, word = sameDay(date, today) ? tr`今天` : sameDay(date, yesterday) ? tr`昨天` : null;
       const shown = withYear && date.getFullYear() !== today.getFullYear() ? `${date.getFullYear()}/${short(date)}` : short(date);
       return el("section.day", {},
-        el(".day-head", {}, el("b", {}, word ?? shown), word ? el("span", {}, ` · ${shown}`) : null, el("span.end", {}, `支出 ${money(totals(day).expense)}`)),
+        el(".day-head", {}, el("b", {}, word ?? shown), word ? el("span", {}, ` · ${shown}`) : null, el("span.end", {}, tr`支出 ${money(totals(day).expense)}`)),
         el(".rows", {}, day.map((e) => row(e))));
     });
   }
@@ -142,7 +143,7 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
   function openSheet(title, ...content) {
     closeSheet();
     sheet = el("dialog.drawer", { "aria-label": title, onclick: (event) => { if (event.target === sheet) closeSheet(); } },
-      el(".drawer-inner", {}, el(".drawer-head", {}, el("h2", {}, title), el("button.round", { "aria-label": "關閉", onclick: () => closeSheet() }, mark("ui.close"))), content));
+      el(".drawer-inner", {}, el(".drawer-head", {}, el("h2", {}, title), el("button.round", { "aria-label": tr`關閉`, onclick: () => closeSheet() }, mark("ui.close"))), content));
     document.body.append(sheet);
     sheet.addEventListener("close", (event) => event.target.remove());
     sheet.showModal();
@@ -157,39 +158,40 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
     const others = ledger.budgets.filter((b) => !b.isPrimary), travel = ledger.extras?.includeShared ? others.find((b) => b.name === "旅遊") : null;
     const line = (first, name, value, of) => el(".budget-line", {}, first, el("span.name", {}, name), el("b", {}, value), of ? el("small", {}, `/ ${of}`) : null);
     const trip = about?.trip;
+    const partner = el("span", {}, about?.partner ?? "").innerHTML;
+    const owed = about ? el("b", {}, `${about.estimated ? tr`約 ` : ""}${money(Math.abs(about.cents))}`).outerHTML : "";
     return [
       ...notices,
       budget ? el(".hero", {},
-        el("b", {}, day.left >= 0 ? "今日可花" : "本月已超支"),
-        el(`.big${day.left >= 0 ? "" : ".minus"}`, {}, el("small", {}, "NT$"), money(day.left >= 0 ? day.perDay : -day.left)),
-        el("span", {}, day.left >= 0 ? `剩 ${money(day.left)} · ${day.days} 天` : `預算已用完 · 剩 ${day.days} 天`)) : null,
+        el("b", {}, day.left >= 0 ? tr`今日可花` : tr`本月已超支`),
+        el(`.big${day.left >= 0 ? "" : ".minus"}`, {}, el("small", {}, tr`NT$`), money(day.left >= 0 ? day.perDay : -day.left)),
+        el("span", {}, day.left >= 0 ? tr`剩 ${money(day.left)} · ${day.days} 天` : tr`預算已用完 · 剩 ${day.days} 天`)) : null,
       budget ? el("button.glass.budget-card", { onclick: () => open({ kind: "budgets" }) },
         el(".budget-main", {},
           el(".ring", {}, svg("svg", { viewBox: "0 0 40 40", "aria-hidden": "true" },
             svg("circle", { r: 17.5, cx: 20, cy: 20, fill: "none", stroke: "#fff", "stroke-opacity": 0.12, "stroke-width": 5 }),
             used > 0 ? svg("circle", { r: 17.5, cx: 20, cy: 20, fill: "none", stroke: used > 1 ? "#ff8a80" : "#c8f55a", "stroke-width": 5, "stroke-linecap": "round",
               "stroke-dasharray": `${Math.min(used, 1) * around} ${around}`, transform: "rotate(-90 20 20)" }) : null), el("b", {}, `${Math.round(used * 100)}%`)),
-          el(".figures", {}, el("small", {}, `${budget.name}預算已用`), el("span", {}, el("b", {}, money(day.spent)), ` / ${money(day.total)}`),
-            day.reserved > 0 ? el("small.dim", {}, `另預留定期 ${money(day.reserved)}`) : null),
+          el(".figures", {}, el("small", {}, tr`${budget.name}預算已用`), el("span", {}, el("b", {}, money(day.spent)), ` / ${money(day.total)}`),
+            day.reserved > 0 ? el("small.dim", {}, tr`另預留定期 ${money(day.reserved)}`) : null),
           chevron()),
         others.length || trip ? el("hr") : null,
         others.map((b) => line(swatch(b.colorHex), b === travel && trip ? `${b.name} · ${trip.name}` : b.name,
           money(budgetSpent(ledger, b, entries, today)), b.amountCents > 0 ? money(budgetAvailable(ledger, b, entries, today)) : null)),
-        trip && !travel ? line(el("span.plane", {}, mark("airplane")), `旅遊 · ${trip.name}`, `${trip.estimated ? "≈ " : ""}${money(trip.cents)}`) : null) : null,
+        trip && !travel ? line(el("span.plane", {}, mark("airplane")), tr`旅遊 · ${trip.name}`, `${trip.estimated ? "≈ " : ""}${money(trip.cents)}`) : null) : null,
       ledger.entries.length ? monthsCard(today) : null,
       limits(today, true),
       ledger.assets.length || about ? el(".glass.accounts", {},
-        ledger.assets.length ? el(".account-line", {}, el("span", {}, "總資產"), eye(),
+        ledger.assets.length ? el(".account-line", {}, el("span", {}, tr`總資產`), eye(),
           el("button", { onclick: () => open({ kind: "assets" }) }, el("b", {}, view.hidden ? "••••••" : money(wealth().cents)), chevron())) : null,
         ledger.assets.length && about ? el("hr") : null,
-        about ? el(".account-line", {}, el("span", {}, "共用支出"), el("button", { onclick: () => { haptic(); about.open(); } },
-          el("span", {}, about.cents === 0 ? "目前兩清" : [about.cents > 0 ? `${about.partner} 欠你 ` : `你欠 ${about.partner} `,
-            el("b", {}, `${about.estimated ? "約 " : ""}${money(Math.abs(about.cents))}`)]), chevron())) : null) : null,
-      !ledger.entries.length && !notices.length ? el("p.empty", {}, "還沒有帳本可以看") : null,
+        about ? el(".account-line", {}, el("span", {}, tr`共用支出`), el("button", { onclick: () => { haptic(); about.open(); } },
+          about.cents === 0 ? el("span", {}, tr`目前兩清`) : markup(about.cents > 0 ? tr`${partner} 欠你 ${owed}` : tr`你欠 ${partner} ${owed}`), chevron())) : null) : null,
+      !ledger.entries.length && !notices.length ? el("p.empty", {}, tr`還沒有帳本可以看`) : null,
     ];
   }
 
-  const eye = () => el("button.eye", { "aria-label": view.hidden ? "顯示金額" : "隱藏金額", onclick: act(() => keep({ hidden: !view.hidden })) }, mark(view.hidden ? "ui.eyeoff" : "ui.eye"));
+  const eye = () => el("button.eye", { "aria-label": view.hidden ? tr`顯示金額` : tr`隱藏金額`, onclick: act(() => keep({ hidden: !view.hidden })) }, mark(view.hidden ? "ui.eyeoff" : "ui.eye"));
 
   function monthsCard(today) {
     const months = [5, 4, 3, 2, 1, 0].map((ago) => later(today, -ago)).map((at) => ({ at, ...totals(counted(ledger, entries, at)) }));
@@ -197,12 +199,12 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
     const average = months.slice(0, 5).reduce((sum, m) => sum + m.expense, 0) / 5;
     const bar = (cents, kind) => el(`i.${kind}`, { css: { height: `${cents > 0 ? Math.max(3, (cents / peak) * 72) : 0}px` } });
     return el(".glass.months", {},
-      el(".card-head", {}, el("b", {}, "近 6 個月收支"), el("span.legend", {}, swatch(0xc8f55a), "收入"), el("span.legend", {}, swatch(0xe4e6ee), "支出")),
-      el(".month-sums", {}, el("span", {}, barMonth === 5 ? "本月" : monthName(now.at)), el("span.plus", {}, `收 ${money(now.income)}`),
-        el("span", {}, `支 ${money(now.expense)}`), el("span.dim", {}, `結餘 ${signed(now.income - now.expense)}`)),
+      el(".card-head", {}, el("b", {}, tr`近 6 個月收支`), el("span.legend", {}, swatch(0xc8f55a), tr`收入`), el("span.legend", {}, swatch(0xe4e6ee), tr`支出`)),
+      el(".month-sums", {}, el("span", {}, barMonth === 5 ? tr`本月` : monthName(now.at.getMonth() + 1)), el("span.plus", {}, tr`收 ${money(now.income)}`),
+        el("span", {}, tr`支 ${money(now.expense)}`), el("span.dim", {}, tr`結餘 ${signed(now.income - now.expense)}`)),
       el(".bars", {}, average > 0 ? el("hr", { css: { top: `${72 * (1 - Math.min(1, average / peak))}px` } }) : null,
-        months.map((m, i) => el("button", { "aria-pressed": String(i === barMonth), "aria-label": `${monthName(m.at)} 收入 ${money(m.income)} 支出 ${money(m.expense)}`,
-          onclick: act(() => { barMonth = i; }) }, el("span", {}, bar(m.income, "in"), bar(m.expense, "out")), monthName(m.at)))));
+        months.map((m, i) => el("button", { "aria-pressed": String(i === barMonth), "aria-label": tr`${monthName(m.at.getMonth() + 1)} 收入 ${money(m.income)} 支出 ${money(m.expense)}`,
+          onclick: act(() => { barMonth = i; }) }, el("span", {}, bar(m.income, "in"), bar(m.expense, "out")), monthName(m.at.getMonth() + 1)))));
   }
 
   // Only categories with a limit, most used first
@@ -211,10 +213,10 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
     const rows = ledger.categories.filter((c) => c.parentId === null && c.kind === "expense" && !c.isHidden && c.budgetCents !== null)
       .map((c) => ({ c, cents: spent.get(c.name) ?? 0 })).sort((a, b) => b.cents / Math.max(b.c.budgetCents, 1) - a.cents / Math.max(a.c.budgetCents, 1));
     return rows.length ? el(".glass.limits", {},
-      el(".card-head", {}, el("b", {}, "分類預算"), linked ? el("button.link", { onclick: () => open({ kind: "budgets" }) }, "全部 ›") : null),
+      el(".card-head", {}, el("b", {}, tr`分類預算`), linked ? el("button.link", { onclick: () => open({ kind: "budgets" }) }, tr`全部 ›`) : null),
       rows.map(({ c, cents }) => el(".limit", {}, badge(c.symbol, c.colorHex), el(".limit-body", {},
         el(".limit-line", {}, el("span", {}, c.name), el("b", {}, money(cents)),
-          el(`small${cents > c.budgetCents ? ".minus" : ""}`, {}, cents > c.budgetCents ? `超支 ${money(cents - c.budgetCents)}` : `剩 ${money(c.budgetCents - cents)}`)),
+          el(`small${cents > c.budgetCents ? ".minus" : ""}`, {}, cents > c.budgetCents ? tr`超支 ${money(cents - c.budgetCents)}` : tr`剩 ${money(c.budgetCents - cents)}`)),
         meter(cents, c.budgetCents, c.colorHex))))) : null;
   }
 
@@ -234,24 +236,24 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
         : picked ? shown.filter((e) => sameDay(e.date, picked)) : shown;
       // A long search fills in the newest 300
       found.replaceChildren(...(hits.length ? days(hits.slice(0, 300), Boolean(words))
-        : [el("p.empty", {}, searching ? "找不到符合的記錄" : picked ? "這天沒有記錄" : "這個月還沒有記錄")]));
+        : [el("p.empty", {}, searching ? tr`找不到符合的記錄` : picked ? tr`這天沒有記錄` : tr`這個月還沒有記錄`)]));
     };
     fill();
     const move = (at) => { month = at; picked = null; };
     return [
       el(".sticky", {}, sides(),
         monthHeader(month, move, { trailing: [
-          !current || picked ? el("button.today", { onclick: act(() => move(firstOf(new Date()))) }, "今天") : null,
-          el("button.round", { "aria-label": searching ? "關閉搜尋" : "搜尋", onclick: () => {
+          !current || picked ? el("button.today", { onclick: act(() => move(firstOf(new Date()))) }, tr`今天`) : null,
+          el("button.round", { "aria-label": searching ? tr`關閉搜尋` : tr`搜尋`, onclick: () => {
             haptic();
             searching = !searching;
             search = "";
             redraw();
             document.querySelector("#app .search")?.focus();
           } }, mark(searching ? "ui.close" : "ui.search"))].filter(Boolean) }),
-        searching ? el("input.search", { type: "search", placeholder: "搜尋名稱或分類", value: search, "aria-label": "搜尋名稱或分類",
+        searching ? el("input.search", { type: "search", placeholder: tr`搜尋名稱或分類`, value: search, "aria-label": tr`搜尋名稱或分類`,
           oninput: (event) => { search = event.target.value; fill(); } }) : null,
-        el(".tiles", {}, tile("支出", money(sum.expense)), tile("收入", signed(sum.income), ".plus"), tile("結餘", signed(left), left < 0 ? ".minus" : ".plus"))),
+        el(".tiles", {}, tile(tr`支出`, money(sum.expense)), tile(tr`收入`, signed(sum.income), ".plus"), tile(tr`結餘`, signed(left), left < 0 ? ".minus" : ".plus"))),
       calendar(shown),
       ...notices, found,
     ];
@@ -268,7 +270,7 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
       const day = new Date(month.getFullYear(), month.getMonth(), n), cents = spent.get(n), on = sameDay(day, picked);
       const size = cents > 0 ? 4 + 6 * Math.sqrt(cents / peak) : 4;
       return el(`button${on ? ".on" : sameDay(day, today) ? ".now" : ""}${cents === undefined ? ".quiet" : ""}`, {
-        "aria-label": `${short(day)}${cents ? ` 支出 ${money(cents)}` : ""}`, "aria-pressed": String(on), onclick: act(() => { picked = on ? null : day; }),
+        "aria-label": cents ? tr`${short(day)} 支出 ${money(cents)}` : short(day), "aria-pressed": String(on), onclick: act(() => { picked = on ? null : day; }),
       }, el("span", {}, String(n)), cents === undefined ? null : el(`i${cents > 0 ? "" : ".plain"}`, { css: { width: `${size}px`, height: `${size}px` } }));
     });
     const grid = el(".weeks", {}, el(".cells", {}, cells));
@@ -276,11 +278,11 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
       grid.style.height = `${view.folded ? 40 : weeks * 40}px`;
       grid.firstChild.style.transform = `translateY(${view.folded ? -focusWeek * 40 : 0}px)`;
       toggle.classList.toggle("folded", view.folded);
-      toggle.setAttribute("aria-label", view.folded ? "展開月曆" : "收合月曆");
+      toggle.setAttribute("aria-label", view.folded ? tr`展開月曆` : tr`收合月曆`);
     };
     const toggle = el("button.fold", { onclick: () => { haptic(); keep({ folded: !view.folded }); fold(); } }, mark("ui.up"));
     fold();
-    return el(".calendar-month", {}, el(".weekdays", {}, [..."日一二三四五六"].map((d) => el("span", {}, d))), grid, toggle);
+    return el(".calendar-month", {}, el(".weekdays", {}, WEEKDAYS.map((d) => el("span", {}, d))), grid, toggle);
   }
 
   // The day a new entry starts on: the one picked, or an earlier month's last
@@ -299,37 +301,37 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
       scrollTo({ top: scrollY + at.getBoundingClientRect().top - header.offsetHeight - 12, behavior: "smooth" });
     };
     const rows = categoryTotals(shown, filter), total = rows.reduce((all, t) => all + t.cents, 0), income = filter === "income";
-    const budget = ledger.budgets.find((b) => b.id === filter), label = income ? "收入" : budget?.name ?? "支出";
+    const budget = ledger.budgets.find((b) => b.id === filter), label = income ? tr`收入` : budget?.name ?? tr`支出`;
     const big = shown.filter(isIn(filter)).sort((a, b) => b.amountCents - a.amountCents).slice(0, 3);
-    const choice = el("select", { "aria-label": "篩選", onchange: (event) => { filter = isNaN(event.target.value) ? event.target.value : Number(event.target.value); redraw(); } },
-      [["all", "全部支出"], ...ledger.budgets.map((b) => [b.id, b.name]), ["income", "收入"]].map(([value, name]) => el("option", { value: String(value), selected: value === filter }, name)));
+    const choice = el("select", { "aria-label": tr`篩選`, onchange: (event) => { filter = isNaN(event.target.value) ? event.target.value : Number(event.target.value); redraw(); } },
+      [["all", tr`全部支出`], ...ledger.budgets.map((b) => [b.id, b.name]), ["income", tr`收入`]].map(([value, name]) => el("option", { value: String(value), selected: value === filter }, name)));
     return [
-      el(".sticky", {}, monthHeader(statsMonth, (at) => { statsMonth = at; }, { aside: +statsMonth === +firstOf(now) ? `截至 ${short(now)}` : null })),
+      el(".sticky", {}, monthHeader(statsMonth, (at) => { statsMonth = at; }, { aside: +statsMonth === +firstOf(now) ? tr`截至 ${short(now)}` : null })),
       ...notices,
-      el(".glass.sums", {}, line("支出", money(-sum.expense), sum.expense, "out", side("all")), line("收入", signed(sum.income), sum.income, "in", side("income")),
-        line("結餘", signed(left), left, left < 0 ? "left.minus" : "left", () => { haptic(); balanceSheet(sum, shown); })),
-      el(".categories-head", {}, el("h2", {}, income ? "收入分類" : "支出分類"),
-        el(`label.filter${filter === "all" ? "" : ".on"}`, {}, budget?.name ?? (income ? "收入" : "全部支出"), mark("ui.updown"), choice)),
+      el(".glass.sums", {}, line(tr`支出`, money(-sum.expense), sum.expense, "out", side("all")), line(tr`收入`, signed(sum.income), sum.income, "in", side("income")),
+        line(tr`結餘`, signed(left), left, left < 0 ? "left.minus" : "left", () => { haptic(); balanceSheet(sum, shown); })),
+      el(".categories-head", {}, el("h2", {}, income ? tr`收入分類` : tr`支出分類`),
+        el(`label.filter${filter === "all" ? "" : ".on"}`, {}, budget?.name ?? (income ? tr`收入` : tr`全部支出`), mark("ui.updown"), choice)),
       ...(rows.length ? [
         donut(slices(rows, income), [el("b", {}, money(total)), el("span", {}, label)], (s) => open({ kind: "category", name: s.name })),
         el(".rows.totals", {}, rows.map((t) => totalRow(t, total, () => open({ kind: "category", name: t.name })))),
-        el("h2.section", {}, income ? "收入最多的前三筆" : "花最多的前三筆"),
+        el("h2.section", {}, income ? tr`收入最多的前三筆` : tr`花最多的前三筆`),
         el(".rows", {}, big.map((e) => row(e, { top: true }))),
-      ] : [el("p.empty", {}, budget ? "此月份沒有符合篩選的支出" : `${monthName(statsMonth)}沒有${income ? "收入" : "支出"}`)]),
+      ] : [el("p.empty", {}, budget ? tr`此月份沒有符合篩選的支出` : (income ? tr`${monthName(statsMonth.getMonth() + 1)}沒有收入` : tr`${monthName(statsMonth.getMonth() + 1)}沒有支出`))]),
     ];
   }
 
   // Subcategories share their main's colour, so they step down in strength
-  const slices = (rows, stepped) => rows.map((t, i) => ({ name: t.name, cents: t.cents, color: t.colorHex, opacity: stepped ? Math.max(0.3, 1 - i * 0.17) : 1 }));
+  const slices = (rows, stepped) => rows.map((t, i) => ({ name: t.name, label: categoryName(t.name), cents: t.cents, color: t.colorHex, opacity: stepped ? Math.max(0.3, 1 - i * 0.17) : 1 }));
   const totalRow = (t, whole, onclick) => el("button.row", { onclick }, badge(t.symbol, t.colorHex),
-    el("span.what", {}, el("b", {}, t.name), el("small", {}, `${t.count} 筆`)), el("span.amount", {}, money(t.cents), el("small", {}, `${percent(t.cents, whole)}%`)));
+    el("span.what", {}, el("b", {}, categoryName(t.name)), el("small", {}, tr`${t.count} 筆`)), el("span.amount", {}, money(t.cents), el("small", {}, `${percent(t.cents, whole)}%`)));
 
   function balanceSheet(sum, shown) {
     const line = (title, value, strong) => el(`.plain-line${strong ? ".strong" : ""}`, {}, el("span", {}, title), el("b", {}, value));
     const bought = shown.filter((e) => e.kind === "investment");
-    openSheet(`${monthName(statsMonth)}結餘`, line("收入", signed(sum.income)), line("支出", money(-sum.expense)), line("投資轉出", money(-sum.investment)),
-      line("現金", signed(sum.income - sum.expense - sum.investment), true),
-      bought.length ? [el("h2.section", {}, "投資"), el(".rows", {}, bought.map((e) => row(e, { dated: true })))] : null);
+    openSheet(tr`${monthName(statsMonth.getMonth() + 1)}結餘`, line(tr`收入`, signed(sum.income)), line(tr`支出`, money(-sum.expense)), line(tr`投資轉出`, money(-sum.investment)),
+      line(tr`現金`, signed(sum.income - sum.expense - sum.investment), true),
+      bought.length ? [el("h2.section", {}, tr`投資`), el(".rows", {}, bought.map((e) => row(e, { dated: true })))] : null);
   }
 
   function category() {
@@ -343,20 +345,20 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
     }
     const peak = Math.max(1, ...months.map((m) => m.cents)), budget = ledger.budgets.find((b) => b.id === filter);
     const strip = el(".strip", { "data-sideways": "", color: known.colorHex }, months.map((m) => el("button", { "aria-pressed": String(+m.at === +statsMonth), onclick: act(() => { statsMonth = m.at; }) },
-      el("small", {}, m.cents ? money(Math.round(m.cents / 100) * 100) : ""), el("i", { css: { height: `${m.cents ? Math.max(3, (m.cents / peak) * 72) : 2}px` } }), monthName(m.at))));
+      el("small", {}, m.cents ? money(Math.round(m.cents / 100) * 100) : ""), el("i", { css: { height: `${m.cents ? Math.max(3, (m.cents / peak) * 72) : 2}px` } }), monthName(m.at.getMonth() + 1))));
     requestAnimationFrame(() => {
       const on = strip.querySelector('[aria-pressed="true"]');
       strip.scrollLeft = strip.scrollWidth;
       if (on && on.offsetLeft < strip.scrollLeft) strip.scrollLeft = on.offsetLeft;
     });
-    const middle = [el("b", {}, money(total?.cents ?? 0)), el("span", {}, `佔${income ? "收入" : `${budget?.name ?? "全部"}支出`} ${percent(total?.cents ?? 0, whole)}%`)];
+    const middle = [el("b", {}, money(total?.cents ?? 0)), el("span", {}, (income ? tr`佔收入 ${percent(total?.cents ?? 0, whole)}%` : tr`佔${budget?.name ?? tr`全部`}支出 ${percent(total?.cents ?? 0, whole)}%`))];
     return [
-      back(name),
+      back(categoryName(name)),
       monthHeader(statsMonth, (at) => { statsMonth = at; }),
       income ? el(".hero.small", {}, middle) : subs.length ? donut(slices(subs, true), middle, (s) => subSheet(subs.find((t) => t.name === s.name)), 280)
-        : el("p.empty", {}, `${monthName(statsMonth)}沒有${name}的支出`),
+        : el("p.empty", {}, tr`${monthName(statsMonth.getMonth() + 1)}沒有${categoryName(name)}的支出`),
       strip,
-      subs.length ? el(".day-head", {}, el("span", {}, `比例為佔${name}`)) : null,
+      subs.length ? el(".day-head", {}, el("span", {}, tr`比例為佔${categoryName(name)}`)) : null,
       el(".rows", {}, subs.map((t) => totalRow(t, total.cents, () => subSheet(t)))),
       income ? el(".rows", {}, (total?.entries ?? []).map((e) => row(e, { dated: true }))) : null,
     ];
@@ -364,7 +366,7 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
 
   function subSheet(sub) {
     haptic();
-    openSheet(sub.name, el(".plain-line", {}, el("span", {}, `${monthName(statsMonth)} · ${sub.count} 筆`), el("b", {}, money(sub.cents))),
+    openSheet(categoryName(sub.name), el(".plain-line", {}, el("span", {}, tr`${monthName(statsMonth.getMonth() + 1)} · ${sub.count} 筆`), el("b", {}, money(sub.cents))),
       el(".rows", {}, sub.entries.map((e) => row(e, { dated: true }))));
   }
 
@@ -372,13 +374,13 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
 
   function budgets() {
     const today = firstOf(new Date());
-    return [back("預算"), ledger.budgets.map((b) => {
+    return [back(tr`預算`), ledger.budgets.map((b) => {
       const spent = budgetSpent(ledger, b, entries, today), available = budgetAvailable(ledger, b, entries, today);
       return el(".glass.budget", {}, el(".limit-line", {}, swatch(b.colorHex), el("span", {}, b.name), el("b", {}, money(spent)),
-        el(`small${available > 0 && spent > available ? ".minus" : ""}`, {}, available > 0 ? (spent > available ? `超支 ${money(spent - available)}` : `剩 ${money(available - spent)}`) : "沒有設上限")),
+        el(`small${available > 0 && spent > available ? ".minus" : ""}`, {}, available > 0 ? (spent > available ? tr`超支 ${money(spent - available)}` : tr`剩 ${money(available - spent)}`) : tr`沒有設上限`)),
       available > 0 ? meter(spent, available, b.colorHex) : null,
-      b.rolloverSince && available > 0 ? el("small.dim", {}, `每月 ${money(b.amountCents)}，含之前結轉共 ${money(available)}`) : null);
-    }), limits(today, false), el("p.note", {}, "要改預算，請在 App 裡改。")];
+      b.rolloverSince && available > 0 ? el("small.dim", {}, tr`每月 ${money(b.amountCents)}，含之前結轉共 ${money(available)}`) : null);
+    }), limits(today, false), el("p.note", {}, tr`要改預算，請在 App 裡改。`)];
   }
 
   // ---------- 總資產 ----------
@@ -408,24 +410,24 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
     }).filter((g) => g.items.length);
     const known = groups.every((g) => g.cents !== null), shares = groups.filter((g) => g.cents > 0);
     return [
-      back("總資產", eye()),
-      el(".wealth", {}, el(".big", {}, el("small", {}, "NT$"), figure), change,
-        total.day ? el("small.dim", {}, `${Number(total.day.slice(5, 7))}/${Number(total.day.slice(8))} 的總額`) : null),
+      back(tr`總資產`, eye()),
+      el(".wealth", {}, el(".big", {}, el("small", {}, tr`NT$`), figure), change,
+        total.day ? el("small.dim", {}, tr`${Number(total.day.slice(5, 7))}/${Number(total.day.slice(8))} 的總額`) : null),
       trend(points, range, show),
-      el(".ranges", {}, [["month", "1 個月"], ["quarter", "3 個月"], ["year", "1 年"], ["all", "全部"]].map(([key, title]) =>
+      el(".ranges", {}, [["month", tr`1 個月`], ["quarter", tr`3 個月`], ["year", tr`1 年`], ["all", tr`全部`]].map(([key, title]) =>
         el("button", { "aria-pressed": String(range === key), onclick: act(() => { range = key; }) }, title))),
-      known && shares.length ? el(".glass.allocation", {}, el("b", {}, "配置"),
+      known && shares.length ? el(".glass.allocation", {}, el("b", {}, tr`配置`),
         el(".split", {}, shares.map((g) => el("i", { color: g.color, css: { "flex-grow": String(g.cents) } }))),
         el(".shares", {}, shares.map((g) => el("span", {}, el("small", {}, swatch(g.color), g.title), `${percent(g.cents, total.cents)}%`)))) : null,
       groups.map((g) => el("section.day", {},
-        el(".day-head", {}, el("b", {}, g.title), g.cents !== null && !hidden ? el("span.end", {}, `NT$ ${money(g.cents)}`) : null),
+        el(".day-head", {}, el("b", {}, g.title), g.cents !== null && !hidden ? el("span.end", {}, tr`NT$ ${money(g.cents)}`) : null),
         el(".rows", {}, g.items.map(({ a, twd, amount }) => {
           const letter = el("span.icon", { "data-tint": String(g.color) }, [...a.name][0] ?? ""), text = assetText(a, amount), foreign = a.currency !== "TWD";
           letter.style.setProperty("--tint", `#${g.color.toString(16).padStart(6, "0")}`);
-          return el(".row", {}, letter, el("span.what", {}, el("b", {}, a.name), el("small", {}, isStock(a) ? a.currency : a.detail || "依記帳自動更新")),
+          return el(".row", {}, letter, el("span.what", {}, el("b", {}, a.name), el("small", {}, isStock(a) ? a.currency : a.detail || tr`依記帳自動更新`)),
             el("span.amount", {}, hidden ? "••••" : twd === null ? text : money(twd), foreign && twd !== null && !hidden ? el("small", {}, text) : null));
         })))),
-      known ? null : el("p.note", {}, "這份帳本沒有附上股價和匯率，所以股票和外幣只顯示數量。"),
+      known ? null : el("p.note", {}, tr`這份帳本沒有附上股價和匯率，所以股票和外幣只顯示數量。`),
     ];
   }
 
@@ -441,15 +443,21 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
   const option = (symbol, color, title, detail, onclick) => el(onclick ? "button.option" : ".option", onclick ? { onclick } : {},
     el("span.square", { color }, mark(symbol)), el("span.what", {}, el("b", {}, title), detail ? el("small", {}, detail) : null), onclick ? chevron() : null);
 
+  const languageTitle = (code) => code === "zh" ? tr`繁體中文` : code === "en" ? tr`English` : tr`跟隨系統`;
+
   function options(notices) {
     const budget = primaryBudget(ledger);
     return [
-      el("h1.title", {}, "設定"), ...notices,
-      ledger.budgets.length ? group("記帳", option("chart.pie.fill", 0xc8f55a, "預算",
-        `${ledger.budgets.length > 1 ? `${ledger.budgets.length} 個預算 · ${budget?.name ?? ""}` : ""}每月 ${money(budget?.amountCents ?? 0)}`, () => open({ kind: "budgets" }))) : null,
-      ledger.assets.length ? group("資產", option("ui.landmark", 0x7ce0b5, "總資產", `${ledger.assets.length} 項資產`, () => open({ kind: "assets" }))) : null,
+      el("h1.title", {}, tr`設定`), ...notices,
+      ledger.budgets.length ? group(tr`記帳`, option("chart.pie.fill", 0xc8f55a, tr`預算`,
+        ledger.budgets.length > 1 ? tr`${ledger.budgets.length} 個預算 · ${budget?.name ?? ""}每月 ${money(budget?.amountCents ?? 0)}` : tr`每月 ${money(budget?.amountCents ?? 0)}`, () => open({ kind: "budgets" }))) : null,
+      ledger.assets.length ? group(tr`資產`, option("ui.landmark", 0x7ce0b5, tr`總資產`, tr`${ledger.assets.length} 項資產`, () => open({ kind: "assets" }))) : null,
       ...settings({ group, option }),
-      el("p.note", {}, "分類、預算、自動記錄和以前的帳，要在 App 裡改。"),
+      group(tr`關於`, option("doc.text", 0xc9cddb, tr`語言`, languageTitle(choice()), () => openSheet(tr`語言`,
+        [null, "zh", "en"].map((code) => el("button.option", { "aria-pressed": String(choice() === code), onclick: () => pickLanguage(code) },
+          el("span.what", {}, languageTitle(code)), choice() === code ? svg("svg", { viewBox: "0 0 24 24", width: 18, height: 18, "aria-hidden": "true" },
+            svg("path", { d: "m5 12 4 4L19 6", fill: "none", stroke: "currentColor", "stroke-width": 2 })) : null))))),
+      el("p.note", {}, tr`分類、預算、自動記錄和以前的帳，要在 App 裡改。`),
     ];
   }
 

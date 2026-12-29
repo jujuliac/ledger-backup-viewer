@@ -162,3 +162,13 @@
     .sheet:has(.keypad) :is(.pair, .divider:has(+ .pair)) { display: none; }
   }
 }
+
+:lang(en) #sheet-root .entry .row-title { width: 100px; font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+:lang(en) #sheet-root .entry .segment { min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:lang(en) #sheet-root .entry .segment button { min-width: 0; font-size: 12px; }
+:lang(en) #sheet-root .entry .form-row .prompt, :lang(en) #sheet-root .entry .form-row .picked { min-width: 0; overflow-wrap: anywhere; }
+:lang(en) #sheet-root .entry .form-row .prompt .glyph, :lang(en) #sheet-root .entry .form-row .picked .icon { flex: none; }
+:lang(en) #sheet-root .entry .cells.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:lang(en) #sheet-root .entry .cell { white-space: normal; overflow: visible; overflow-wrap: anywhere; padding: 8px; }
+:lang(en) #sheet-root .entry .date-line { gap: 8px; flex-wrap: wrap; }
+:lang(en) #sheet-root .entry .date-button { flex: none; }

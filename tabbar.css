@@ -27,3 +27,6 @@ body.tabbed main { padding-bottom: 110px; }
 /* Going between the two pages cross-fades instead of blinking */
 @view-transition { navigation: auto; }
 ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.12s; }
+
+:lang(en) .tabbar { width: min(283px, calc(100vw - 108px)); }
+:lang(en) .tabbar button { min-width: 0; }

@@ -1,3 +1,4 @@
+import { tr, monthName, WEEKDAYS } from "./lang.js";
 // The entry screen: the shared ledger page's, with the personal ledger's own
 // fields (支出／收入／投資, 預算, 帳戶) as in the app's AddEntryView. Text goes
 // through escape(); colours are set from data-tint, since the page's policy
@@ -8,8 +9,8 @@ import { habit, money, suggestions } from "./ledger.js";
 
 const root = document.querySelector("#sheet-root");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const SIDES = [["expense", "支出"], ["income", "收入"], ["investment", "投資"]];
-const GROUPS = { investment: ["投資", 0x7ce0b5], crypto: ["加密貨幣", 0xf7b955] };
+const SIDES = [["expense", tr`支出`], ["income", tr`收入`], ["investment", tr`投資`]];
+const GROUPS = { investment: [tr`投資`, 0x7ce0b5], crypto: [tr`加密貨幣`, 0xf7b955] };
 const two = (n) => String(n).padStart(2, "0");
 const dayKey = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 
@@ -107,7 +108,7 @@ function show(panel) {
 // ---------- Drawing ----------
 
 const KEYS = ["÷", "×", "−", "+", "7", "8", "9", "back", "4", "5", "6", "clear", "1", "2", "3", "=", ".", "0", "00"];
-const KEY_LABELS = { back: "刪除", clear: "清除", "=": "計算", ".": "小數點" };
+const KEY_LABELS = { back: tr`刪除`, clear: tr`清除`, "=": tr`計算`, ".": tr`小數點` };
 
 const keypad = () => `
   <div class="keypad">${KEYS.map((key) => {
@@ -132,11 +133,11 @@ function calendar() {
   // Always six weeks, so the panel keeps its height between months
   while (cells.length < 42) cells.push('<span class="day blank"></span>');
   return `<div class="calendar">
-    <div class="cal-head"><span class="cal-title">${year}年${month + 1}月</span><span class="spacer"></span>
-      <button class="flip" data-action="month" data-value="-1" aria-label="上個月">${glyph("ui.next")}</button>
-      <button data-action="month" data-value="1" aria-label="下個月">${glyph("ui.next")}</button></div>
-    <div class="cal-grid">${[..."日一二三四五六"].map((w) => `<span class="weekday">${w}</span>`).join("")}${cells.join("")}</div>
-    <label class="time-row"><span>時間</span><input type="time" id="time" value="${two(draft.when.getHours())}:${two(draft.when.getMinutes())}"></label>
+    <div class="cal-head"><span class="cal-title">${tr`${year}年${monthName(month + 1)}`}</span><span class="spacer"></span>
+      <button class="flip" data-action="month" data-value="-1" aria-label="${tr`上個月`}">${glyph("ui.next")}</button>
+      <button data-action="month" data-value="1" aria-label="${tr`下個月`}">${glyph("ui.next")}</button></div>
+    <div class="cal-grid">${WEEKDAYS.map((w) => `<span class="weekday">${w}</span>`).join("")}${cells.join("")}</div>
+    <label class="time-row"><span>${tr`時間`}</span><input type="time" id="time" value="${two(draft.when.getHours())}:${two(draft.when.getMinutes())}"></label>
   </div>`;
 }
 
@@ -161,10 +162,10 @@ const menu = (title, field, value, options, none) => `
 
 function dateLabel() {
   const d = draft.when, days = Math.round((new Date(dayKey(new Date()) + "T00:00") - new Date(dayKey(d) + "T00:00")) / 864e5);
-  return `${{ 0: "今天", 1: "昨天" }[days] ?? `${d.getMonth() + 1}/${d.getDate()}`} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  return `${{ 0: tr`今天`, 1: tr`昨天` }[days] ?? `${d.getMonth() + 1}/${d.getDate()}`} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
-const accountMenu = (title) => menu(title, "account", picks().account, context.form.accounts, "不指定");
+const accountMenu = (title) => menu(title, "account", picks().account, context.form.accounts, tr`不指定`);
 
 function spendingRows() {
   const p = picks(), m = main();
@@ -175,15 +176,15 @@ function spendingRows() {
   if (draft.editing?.category[0] === p.main && subs.includes(own)) subs.unshift(...subs.splice(subs.indexOf(own), 1));
   return `
     <button class="form-row" data-action="panel" data-value="category">
-      <span class="row-title ${draft.panel === "category" ? "on" : ""}">大分類</span>
-      ${m ? `<span class="picked">${icon(m.symbol, m.colorHex)}${escape(m.name)}</span>` : `<span class="prompt">選擇大分類${glyph("ui.next")}</span>`}
+      <span class="row-title ${draft.panel === "category" ? "on" : ""}">${tr`大分類`}</span>
+      ${m ? `<span class="picked">${icon(m.symbol, m.colorHex)}${escape(m.name)}</span>` : `<span class="prompt">${tr`選擇大分類${glyph("ui.next")}`}</span>`}
     </button>
     <div class="divider"></div>
-    <div class="form-row"><span class="row-title">子分類</span>
-      ${!m ? '<span class="tertiary">請先選大分類</span>'
-        : draft.addingSub ? '<input type="text" id="newSub" placeholder="輸入名稱，沒有就新增" maxlength="30" enterkeyhint="done" autocomplete="off">'
+    <div class="form-row"><span class="row-title">${tr`子分類`}</span>
+      ${!m ? `<span class="tertiary">${tr`請先選大分類`}</span>`
+        : draft.addingSub ? `<input type="text" id="newSub" placeholder="${tr`輸入名稱，沒有就新增`}" maxlength="30" enterkeyhint="done" autocomplete="off">`
         : `<div class="scroll-chips">${subs.map((s) => `<button class="chip ${s === p.sub ? "on" : ""}" data-action="sub" data-value="${escape(s)}" aria-pressed="${s === p.sub}">${escape(s)}</button>`).join("")}
-            <button class="chip plus" data-action="addSub" aria-label="輸入子分類">${glyph("ui.+")}</button></div>`}
+            <button class="chip plus" data-action="addSub" aria-label="${tr`輸入子分類`}">${glyph("ui.+")}</button></div>`}
     </div>
     <div class="divider"></div>`;
 }
@@ -191,20 +192,20 @@ function spendingRows() {
 function investingRows() {
   const t = target();
   return `
-    <div class="flow">${accountMenu("付款帳戶")}${glyph("ui.to")}
-      <button class="menu-field" data-action="panel" data-value="target"><span class="name">投資標的</span>
-        <span class="value ${t ? "" : "dim"}"><span>${escape(t?.name ?? "選擇標的")}</span>${glyph("ui.next")}</span></button></div>
+    <div class="flow">${accountMenu(tr`付款帳戶`)}${glyph("ui.to")}
+      <button class="menu-field" data-action="panel" data-value="target"><span class="name">${tr`投資標的`}</span>
+        <span class="value ${t ? "" : "dim"}"><span>${escape(t?.name ?? tr`選擇標的`)}</span>${glyph("ui.next")}</span></button></div>
     <div class="divider"></div>
-    ${t && t.currency !== "TWD" ? `<label class="form-row"><span class="row-title">買到</span>
-      <input inputmode="decimal" id="quantity" placeholder="數量（選填）" value="${escape(picks().quantity)}" autocomplete="off">
-      <span class="unit">${/^\d/.test(t.currency) ? "股" : escape(t.currency)}</span></label><div class="divider"></div>` : ""}`;
+    ${t && t.currency !== "TWD" ? `<label class="form-row"><span class="row-title">${tr`買到`}</span>
+      <input inputmode="decimal" id="quantity" placeholder="${tr`數量（選填）`}" value="${escape(picks().quantity)}" autocomplete="off">
+      <span class="unit">${/^\d/.test(t.currency) ? tr`股` : escape(t.currency)}</span></label><div class="divider"></div>` : ""}`;
 }
 
 function render() {
   const d = draft, picker = ["category", "target", "date"].includes(d.panel);
   let sheet = root.querySelector(".sheet:not(.closing)");
   if (!sheet) {
-    root.innerHTML = '<section class="sheet entry" role="dialog" aria-modal="true" aria-label="記一筆"><div class="sheet-inner"></div></section>';
+    root.innerHTML = `<section class="sheet entry" role="dialog" aria-modal="true" aria-label="${tr`記一筆`}"><div class="sheet-inner"></div></section>`;
     sheet = root.firstElementChild;
     pullToClose(sheet);
     document.body.classList.add("sheet-open");
@@ -212,24 +213,24 @@ function render() {
   const left = sheet.querySelector(".form .scroll-chips")?.scrollLeft ?? 0;
   sheet.firstElementChild.innerHTML = `
     <div class="sheet-head entry-head">
-      <button class="circle" data-action="close" aria-label="關閉">${glyph("ui.close")}</button>
+      <button class="circle" data-action="close" aria-label="${tr`關閉`}">${glyph("ui.close")}</button>
       <div class="segment" data-on="${d.side}">${SIDES.map(([side, title]) => `<button data-action="side" data-value="${side}" aria-pressed="${side === d.side}">${title}</button>`).join("")}</div>
       <span class="circle-space"></span>
     </div>
     <div class="amount-block ${d.panel === "amount" ? "active" : ""}">
-      <div class="amount-line"><span class="currency-pill">TWD</span>
-        <button class="figures" data-action="panel" data-value="amount" aria-label="金額">
+      <div class="amount-line"><span class="currency-pill">${tr`TWD`}</span>
+        <button class="figures" data-action="panel" data-value="amount" aria-label="${tr`金額`}">
           <span class="expression num" id="expression"></span><span class="headline num" id="headline"></span></button></div>
       <div class="date-line"><span id="amountNote"></span>
         <button class="date-button ${d.panel === "date" ? "on" : ""}" data-action="panel" data-value="date">${glyph("ui.down")}<span class="num">${dateLabel()}</span></button></div>
     </div>
     <div class="form">
       ${d.side === "investment" ? investingRows() : spendingRows()}
-      <label class="form-row"><span class="row-title">備註</span>
-        <input type="text" id="note" placeholder="選填" value="${escape(d.note)}" maxlength="100" enterkeyhint="done" autocomplete="off"></label>
+      <label class="form-row"><span class="row-title">${tr`備註`}</span>
+        <input type="text" id="note" placeholder="${tr`選填`}" value="${escape(d.note)}" maxlength="100" enterkeyhint="done" autocomplete="off"></label>
       <div class="scroll-chips memo" id="memos" hidden></div>
       ${d.side === "investment" ? "" : `<div class="divider"></div><div class="pair">
-        ${d.side === "expense" ? menu("預算", "budget", picks().budget, context.form.budgets, "不計入預算") : ""}${accountMenu(d.side === "income" ? "存入帳戶" : "付款帳戶")}</div>`}
+        ${d.side === "expense" ? menu(tr`預算`, "budget", picks().budget, context.form.budgets, tr`不計入預算`) : ""}${accountMenu(d.side === "income" ? tr`存入帳戶` : tr`付款帳戶`)}</div>`}
     </div>
     <div class="grow"></div>
     ${picker ? `<div class="picker-backdrop" data-action="panel" data-value="${amountOK() ? "done" : "amount"}"></div>${pickerCard()}`
@@ -243,7 +244,7 @@ function render() {
 }
 
 const bottom = () => (draft.panel === "amount" ? keypad()
-  : `${draft.editing ? '<button class="delete" data-action="delete">刪除這筆記錄</button>' : ""}${primaryButton()}`);
+  : `${draft.editing ? `<button class="delete" data-action="delete">${tr`刪除這筆記錄`}</button>` : ""}${primaryButton()}`);
 
 // What a key changes: the figures and the button's title
 function update() {
@@ -255,13 +256,13 @@ function update() {
   fitHeadline(headline);
   fitExpression(q("#expression"), calcExpression(d.calc) || " ");
   const last = d.side === "investment" && calcEmpty(d.calc) ? habit(context.entries, picks().to) : null;
-  q("#amountNote").innerHTML = d.side !== "investment" ? "" : last ? `<button class="again" data-action="again" data-value="${last.cents}">沿用上次 ${money(last.cents)}</button>` : "實際扣款";
+  q("#amountNote").innerHTML = d.side !== "investment" ? "" : last ? `<button class="again" data-action="again" data-value="${last.cents}">${tr`沿用上次 ${money(last.cents)}`}</button>` : tr`實際扣款`;
   const save = q("#save");
   if (!save) return;
   save.disabled = typing && !amountOK();
   save.classList.toggle("pending", !typing && Boolean(next));
-  save.textContent = !next ? "儲存" : typing ? "下一步"
-    : { amount: "輸入金額", category: "選擇大分類", sub: "請選擇子分類", target: "選擇投資標的" }[next];
+  save.textContent = !next ? tr`儲存` : typing ? tr`下一步`
+    : { amount: tr`輸入金額`, category: tr`選擇大分類`, sub: tr`請選擇子分類`, target: tr`選擇投資標的` }[next];
 }
 
 // Smaller when long (to 60%), and past that it keeps the end, where typing happens
@@ -331,7 +332,7 @@ function close() {
 
 // A new record with something typed asks before it's thrown away
 function requestClose() {
-  if (!draft.editing && !calcEmpty(draft.calc) && !confirm("放棄這筆記錄？")) return false;
+  if (!draft.editing && !calcEmpty(draft.calc) && !confirm(tr`放棄這筆記錄？`)) return false;
   close();
   return true;
 }
@@ -447,7 +448,7 @@ root.addEventListener("click", (event) => {
       draft.when.setFullYear(y, m - 1, d);
       render();
     },
-    delete: () => { if (confirm("刪除這筆記錄？") && context.remove(draft.editing)) close(); },
+    delete: () => { if (confirm(tr`刪除這筆記錄？`) && context.remove(draft.editing)) close(); },
   })[action]?.();
 });
 

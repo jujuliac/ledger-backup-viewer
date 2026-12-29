@@ -1,3 +1,4 @@
+import { tr } from "./lang.js";
 import { glyph, openEntry } from "./entry.js";
 import { el, ledgerScreens } from "./screens.js";
 import { openDatabase } from "./sqlite.js";
@@ -19,8 +20,8 @@ let form = stored("ledger-backup.form", null);
 localStorage.removeItem("ledger-backup.choices");
 let ledger = null, source = "";
 const screens = ledgerScreens({
-  record: (p) => record(p), redraw: () => draw(), note: () => "待匯回", locked: () => say("以前的帳要在 App 裡改"),
-  settings: ({ group, option }) => [group("資料", option("ui.file", 0x5cd6ff, `備份：${source}`, "換一份備份檔", () => picker.click()))],
+  record: (p) => record(p), redraw: () => draw(), note: () => tr`待匯回`, locked: () => say(tr`以前的帳要在 App 裡改`),
+  settings: ({ group, option }) => [group(tr`資料`, option("ui.file", 0x5cd6ff, tr`備份：${source}`, tr`換一份備份檔`, () => picker.click()))],
 });
 
 let toastTimer;
@@ -56,20 +57,20 @@ function draw() {
 
 function startScreen() {
   return [
-    el("h1", {}, "記帳備用"),
-    el("p.lead", {}, "App 打不開時，先在這裡記帳和查帳。"),
-    form ? el("p.note", {}, "按右下角的 ＋ 就能記帳。要看以前的帳，再選備份檔。") : null,
-    el("button.primary", { onclick: () => picker.click() }, "選擇備份檔"),
-    el("p.note", {}, "備份檔在「檔案」App 的 iCloud 雲碟，檔名是「Ledger」開頭，選日期最新的那個。"),
+    el("h1", {}, tr`記帳備用`),
+    el("p.lead", {}, tr`App 打不開時，先在這裡記帳和查帳。`),
+    form ? el("p.note", {}, tr`按右下角的 ＋ 就能記帳。要看以前的帳，再選備份檔。`) : null,
+    el("button.primary", { onclick: () => picker.click() }, tr`選擇備份檔`),
+    el("p.note", {}, tr`備份檔在「檔案」App 的 iCloud 雲碟，檔名是「Ledger」開頭，選日期最新的那個。`),
     pendingCard(pending),
     pending.length ? pendingRows() : null,
-    el("p.note", {}, "帳本只會留在這支手機上，不會上傳。關掉網頁後要重新選一次檔案。"),
+    el("p.note", {}, tr`帳本只會留在這支手機上，不會上傳。關掉網頁後要重新選一次檔案。`),
     form ? addButton() : null,
   ].filter(Boolean);
 }
 
 function addButton() {
-  const button = el("button.add", { onclick: () => record(), "aria-label": "記一筆" });
+  const button = el("button.add", { onclick: () => record(), "aria-label": tr`記一筆` });
   button.innerHTML = glyph("ui.+");
   return button;
 }
@@ -80,12 +81,12 @@ function pendingCard(waiting) {
   if (!pending.length) return null;
   if (!waiting.length) {
     return el(".card.notice", {},
-      el("p", {}, `之前在這裡記的 ${pending.length} 筆，這份備份裡都有了。`),
-      el("button.plain", { onclick: () => { pending = []; remember("ledger-backup.pending", pending); draw(); } }, "從這裡清掉"));
+      el("p", {}, tr`之前在這裡記的 ${pending.length} 筆，這份備份裡都有了。`),
+      el("button.plain", { onclick: () => { pending = []; remember("ledger-backup.pending", pending); draw(); } }, tr`從這裡清掉`));
   }
   return el(".card.notice", {},
-    el(".line", {}, el("p", {}, `${waiting.length} 筆還沒匯回 App`), el("button.small", { onclick: () => save(waiting) }, "匯出")),
-    el("p.note", {}, "只存在這個瀏覽器裡，記完請匯出存一份。App 恢復後到 Settings › Backup & import › Import from the backup page 選它。"));
+    el(".line", {}, el("p", {}, tr`${waiting.length} 筆還沒匯回 App`), el("button.small", { onclick: () => save(waiting) }, tr`匯出`)),
+    el("p.note", {}, tr`只存在這個瀏覽器裡，記完請匯出存一份。App 恢復後到 Settings › Backup & import › Import from the backup page 選它。`));
 }
 
 async function save(waiting) {
@@ -105,9 +106,9 @@ function ledgerScreen() {
 }
 
 function record(editing = null) {
-  if (!form) return say("請先選一次備份檔，才有分類可以選。");
+  if (!form) return say(tr`請先選一次備份檔，才有分類可以選。`);
   const keep = (list, text) => {
-    if (!remember("ledger-backup.pending", list)) { say("存不進瀏覽器，這筆沒有記下來。請關掉私密瀏覽再試。"); return false; }
+    if (!remember("ledger-backup.pending", list)) { say(tr`存不進瀏覽器，這筆沒有記下來。請關掉私密瀏覽再試。`); return false; }
     pending = list;
     draw();
     say(text);
@@ -118,9 +119,9 @@ function record(editing = null) {
     save: (entry, isNew) => {
       navigator.storage?.persist?.();
       return keep(isNew ? [...pending, entry] : pending.map((p) => (p.id === entry.id ? entry : p)),
-        isNew ? `已記 ${entry.name || entry.to || entry.category[1]} ${money(entry.amountCents)}` : "已更新");
+        isNew ? tr`已記 ${entry.name || entry.to || entry.category[1]} ${money(entry.amountCents)}` : tr`已更新`);
     },
-    remove: (entry) => keep(pending.filter((p) => p.id !== entry.id), "已刪除"),
+    remove: (entry) => keep(pending.filter((p) => p.id !== entry.id), tr`已刪除`),
   });
 }
 

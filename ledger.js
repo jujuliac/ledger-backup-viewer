@@ -1,9 +1,10 @@
+import { tr } from "./lang.js";
 // What the page works out from a backup, kept apart from the screen so it can
 // be tested. Follows LedgerStore: same totals, same account balances.
 const when = (text) => (text ? new Date(text.replace(" ", "T") + "Z") : null);
 
 export function readLedger(db) {
-  if (!db.has("entry") || !db.has("category")) throw new Error("這不是記帳 App 的備份檔。");
+  if (!db.has("entry") || !db.has("category")) throw new Error(tr`這不是記帳 App 的備份檔。`);
   const order = (a, b) => a.sortOrder - b.sortOrder || a.id - b.id;
   return {
     categories: db.rows("category").sort(order),
@@ -221,7 +222,7 @@ export const isStock = (asset) => /^\d/.test(asset.currency);
 export function assetText(asset, amount) {
   if (asset.currency === "TWD") return money(amount);
   const text = (amount / scaleOf(asset)).toLocaleString("en-US", { maximumFractionDigits: 8 });
-  return isStock(asset) ? `${text} 股` : `${asset.currency} ${text}`;
+  return isStock(asset) ? tr`${text} 股` : `${asset.currency} ${text}`;
 }
 
 // In NT$ at the prices the app last had; null when it had none for it

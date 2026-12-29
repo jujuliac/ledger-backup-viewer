@@ -270,3 +270,14 @@ svg.trend { display: block; width: 100%; margin-top: 16px; touch-action: pan-y; 
 .plain-line b { color: var(--text); }
 .plain-line.strong { border-top: 1px solid var(--edge); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+
+:lang(en) .month-head .year { white-space: normal; }
+:lang(en) .month-head .titles { white-space: normal; }
+:lang(en) .tile span { overflow-wrap: anywhere; }
+:lang(en) .primary, :lang(en) .plain { padding: 10px 12px; }
+:lang(en) .card-head { flex-wrap: wrap; }
+:lang(en) .account-line { flex-wrap: wrap; }
+:lang(en) .account-line > button:last-child { min-width: 0; }
+:lang(en) .limit-line { flex-wrap: wrap; }
+:lang(en) .categories-head { gap: 12px; flex-wrap: wrap; }
+:lang(en) .shares { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

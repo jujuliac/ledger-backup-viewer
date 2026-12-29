@@ -1,3 +1,4 @@
+import { tr, monthName, english } from "./lang.js";
 // The app's ring and asset line, drawn as SVG with the same measures
 // (DonutChart in StatsView.swift, trend in AssetsView.swift).
 import { el, hex, svg } from "./dom.js";
@@ -67,20 +68,22 @@ export function donut(slices, center, pick, height = 260) {
     return el(`button.donut-label${l.right ? ".right" : ""}${l.compact ? ".compact" : ""}`, {
       onclick: () => pick(l.slice),
       css: { top: `${l.y}px`, [l.right ? "left" : "right"]: `min(calc(50% + ${away}px), calc(100% - 44px))` },
-    }, el("span.name", {}, el("i", { css: { background: hex(l.slice.color), opacity: l.slice.opacity ?? 1 } }), l.slice.name),
+    }, el("span.name", {}, el("i", { css: { background: hex(l.slice.color), opacity: l.slice.opacity ?? 1 } }), l.slice.label ?? l.slice.name),
     el("span.pct", {}, `${Math.max(Math.round(l.share * 100), 1)}%`));
   }));
 }
 
 const compact = (cents) => {
-  const value = cents / 100, [unit, name] = Math.abs(value) >= 1e8 ? [1e8, "億"] : Math.abs(value) >= 1e4 ? [1e4, "萬"] : [1, ""];
+  const value = cents / 100, [unit, name] = english
+    ? (Math.abs(value) >= 1e6 ? [1e6, tr`億`] : Math.abs(value) >= 1e3 ? [1e3, tr`萬`] : [1, ""])
+    : (Math.abs(value) >= 1e8 ? [1e8, tr`億`] : Math.abs(value) >= 1e4 ? [1e4, tr`萬`] : [1, ""]);
   return Number((value / unit).toPrecision(3)).toLocaleString("en-US") + name;
 };
 
 // The asset line. `scrub(point)` is told of the point under the finger, and
 // null when it lets go
 export function trend(points, range, scrub) {
-  if (points.length < 2) return el("p.empty.trend", {}, "更新資產後，這裡會畫出走勢");
+  if (points.length < 2) return el("p.empty.trend", {}, tr`更新資產後，這裡會畫出走勢`);
   const W = 358, H = 180, plotW = 312, plotH = 158, values = points.map((p) => p.cents);
   const low = Math.min(...values), high = Math.max(...values), pad = Math.max((high - low) / 8, high / 200, 100);
   const first = +points[0].date, span = points.at(-1).date - first || 1;
@@ -92,7 +95,7 @@ export function trend(points, range, scrub) {
   const last = points.at(-1), rule = svg("line", { y1: 0, y2: plotH, stroke: "#fff", "stroke-opacity": 0.5, "stroke-dasharray": "3 3", visibility: "hidden" });
   const dot = svg("circle", { r: 3.4, cx: x(last), cy: y(last.cents), fill: tones[1] });
   const steps = [0.2, 0.5, 0.8].map((at) => low - pad + (high - low + 2 * pad) * at);
-  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "trend", role: "img", "aria-label": "總資產走勢" },
+  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "trend", role: "img", "aria-label": tr`總資產走勢` },
     svg("defs", {},
       svg("linearGradient", { id: "trend-line" }, stop(0, tones[0], 0.85), stop(1, tones[1], 1)),
       svg("linearGradient", { id: "trend-fill", x2: 0, y2: 1 }, stop(0, tones[1], 0.26), stop(0.55, tones[0], 0.08), stop(1, tones[0], 0))),
@@ -135,7 +138,7 @@ function axis(from, to, range) {
   const step = { quarter: 1, year: 3, all: 12 }[range];
   const start = range === "all" ? new Date(from.getFullYear() + 1, 0, 1) : new Date(from.getFullYear(), from.getMonth() + 1, 1);
   for (let date = start; date <= to; date = new Date(date.getFullYear(), date.getMonth() + step, 1)) {
-    if (early(date)) marks.push([date, range === "all" ? `${date.getFullYear()}` : `${date.getMonth() + 1}月`]);
+    if (early(date)) marks.push([date, range === "all" ? `${date.getFullYear()}` : monthName(date.getMonth() + 1)]);
   }
   return marks;
 }

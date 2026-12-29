@@ -1,3 +1,4 @@
+import { tr } from "./lang.js";
 // The app's bottom bar (首頁 明細 統計 設定) and its 個人／共用 switch, the same
 // on both of the ledger's web pages. Looks are in tabbar.css.
 const SHAPES = {
@@ -6,7 +7,7 @@ const SHAPES = {
   stats: '<path d="M11.200 2.600A9.500 9.500 0 1 0 18.300 19l-7.100-6.600z"/><path d="M13 2.600v8.300l5.600-6A9.500 9.500 0 0 0 13 2.600z"/><path d="m19.800 6.200-5.700 6 5.500 5.300A9.500 9.500 0 0 0 19.800 6.200z"/>',
   settings: '<path fill-rule="evenodd" d="M10.300 1.800h3.400l.6 2.700 1.900.8 2.400-1.500 2.400 2.400-1.500 2.400.8 1.900 2.700.6v3.400l-2.700.6-.8 1.900 1.500 2.400-2.400 2.400-2.400-1.500-1.900.8-.6 2.700h-3.400l-.6-2.700-1.900-.8-2.400 1.500L3 19.400 4.500 17l-.8-1.900-2.700-.6v-3.400l2.700-.6.800-1.900L3 6.200l2.400-2.400 2.400 1.500 1.900-.8zM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z"/>',
 };
-const TITLES = { home: "首頁", list: "明細", stats: "統計", settings: "設定" };
+const TITLES = { home: tr`首頁`, list: tr`明細`, stats: tr`統計`, settings: tr`設定` };
 
 // `pick(tab)` is told of taps on the others; null `selected` hides the bar
 export function tabBar(pick) {
@@ -30,7 +31,7 @@ export function tabBar(pick) {
 export function sideSwitch(shown, other) {
   const box = document.createElement("div");
   box.className = "sides";
-  for (const [side, title] of [["personal", "個人"], ["shared", "共用"]]) {
+  for (const [side, title] of [["personal", tr`個人`], ["shared", tr`共用`]]) {
     const button = document.createElement("button");
     button.textContent = title;
     button.setAttribute("aria-pressed", String(side === shown));
