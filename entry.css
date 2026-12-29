@@ -1,0 +1,164 @@
+/* The entry screen, from the shared ledger page's style.css in the personal
+   ledger's blue. Everything is under #sheet-root so nothing clashes with the page. */
+@keyframes rise { from { transform: translateY(100%); } }
+@keyframes card-up { from { transform: translateY(40px); opacity: 0; } }
+@keyframes chip-on { 40% { transform: scale(1.06); } }
+
+#sheet-root {
+
+  .primary { height: 54px; border-radius: 18px; background: var(--accent); color: #fff; font-size: 17px; font-weight: 600; width: 100%; }
+  .primary:disabled { background: rgba(255, 255, 255, 0.08); color: var(--tertiary); opacity: 1; }
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; max-width: 560px; margin: 0 auto;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 12px); overflow-y: auto; overscroll-behavior: contain;
+    background: linear-gradient(rgba(47, 91, 255, 0.10), rgba(47, 91, 255, 0) 30%), var(--base); border-radius: 28px 28px 0 0;
+    border: 1px solid var(--card-edge); border-bottom: 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.4);
+    padding: 0 var(--gutter) calc(env(safe-area-inset-bottom) + 16px); animation: rise 0.5s var(--ease) backwards;
+  }
+  .sheet.closing { transform: translateY(105%) !important; transition: transform 0.3s cubic-bezier(0.4, 0, 1, 1) !important; pointer-events: none; }
+  .sheet-head { touch-action: none; cursor: grab; }
+
+  .sheet.entry {
+    top: 0; max-height: none; max-width: none; border: 0; border-radius: 0; box-shadow: none; overflow: hidden;
+    display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 0;
+    background-color: var(--base); background-image: var(--screen-light);
+  }
+  .sheet.entry .sheet-inner { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 560px; margin: 0 auto; position: relative; }
+  .sheet.entry .grow { flex: 1; }
+  .entry-head { padding: 12px var(--gutter) 0; }
+  .circle { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text); }
+  .circle .glyph { width: 18px; height: 18px; }
+  .circle-space { width: 44px; }
+
+  .amount-block { margin: 8px var(--gutter) 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1); transition: border-color 0.2s; }
+  .amount-block.active { border-bottom-color: rgba(255, 255, 255, 0.3); }
+  .amount-line { display: flex; align-items: center; gap: 12px; }
+  .currency-pill { flex: none; height: 36px; padding: 0 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: var(--text-soft); font-size: 15px; font-weight: 600; display: grid; place-items: center; }
+  .figures { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 0 8px; }
+  .figures:active:not(:disabled) { transform: none; }
+  .figures .expression { font-size: 14px; color: var(--secondary); white-space: pre; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .figures .headline { font-size: 54px; font-weight: 600; line-height: 1.05; letter-spacing: -0.5px; white-space: nowrap; color: var(--text); transition: color 0.2s, font-size 0.2s var(--ease); }
+  .figures .headline > span { display: inline-block; white-space: pre; }
+  /* Not .empty: that's the page's empty-list note, whose 48px margin pushed the
+     keypad down until the first digit */
+  .figures .headline.blank { color: var(--tertiary); }
+  .figures .headline.preselected { background: rgba(47, 91, 255, 0.22); border-radius: 10px; padding: 0 6px; }
+  .date-line { display: flex; justify-content: flex-end; padding-bottom: 4px; }
+  .date-button { display: flex; align-items: center; gap: 4px; min-height: 28px; font-size: 13px; color: var(--secondary); }
+  .date-button .glyph { width: 11px; height: 11px; }
+  .date-button.on { color: var(--link); }
+
+  .form { padding: 4px var(--gutter) 0; }
+  .divider { height: 1px; background: rgba(255, 255, 255, 0.07); }
+  .form-row { display: flex; align-items: center; gap: 12px; min-height: 48px; width: 100%; text-align: left; font-size: 16px; }
+  button.form-row:active:not(:disabled) { transform: none; opacity: 0.7; }
+  .row-title { flex: none; width: 60px; font-size: 15px; font-weight: 500; color: var(--secondary); transition: color 0.2s; }
+  .row-title.on, .form-row:focus-within .row-title { color: var(--link); }
+  .form-row input { flex: 1; min-width: 0; background: none; border: 0; outline: none; font-size: 16px; padding: 12px 0; }
+  .form-row input::placeholder { color: var(--secondary); }
+  .form-row .prompt { display: flex; align-items: center; gap: 4px; color: var(--secondary); }
+  .form-row .prompt .glyph { width: 13px; height: 13px; }
+  .form-row .picked { display: flex; align-items: center; gap: 8px; }
+  .form-row .picked .icon .glyph { width: 14px; height: 14px; }
+  .form-row .scroll-chips { margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
+  .chip.plus { width: 34px; padding: 0; }
+  /* The keypad and its button at the bottom; pickers rise in a card instead */
+  .bottom-panel { padding: 0 var(--gutter) calc(env(safe-area-inset-bottom) + 8px); }
+  .bottom-panel.enter, .picker-card.enter { animation: card-up 0.3s var(--ease) backwards; }
+  .sheet.entry:has(.form input:focus) .bottom-panel { display: none; }
+  .keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .key { min-height: 50px; border-radius: 14px; background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 24px; font-weight: 500; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+  .key.op { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); color: var(--secondary); }
+  .key.wide { grid-column: span 2; }
+  .key .glyph { width: 22px; height: 22px; }
+  .keypad + .primary { margin-top: 12px; }
+  .primary.pending { background: rgba(255, 255, 255, 0.1); color: var(--text-soft); }
+  .picker-backdrop { position: absolute; inset: 0; z-index: 1; }
+  .picker-card {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+    display: flex; flex-direction: column; gap: 12px;
+    padding: 18px 12px calc(env(safe-area-inset-bottom) + 12px);
+    background: #16181f; border: 1px solid rgba(255, 255, 255, 0.08); border-bottom: 0; border-radius: 30px 30px 0 0;
+    box-shadow: 0 -6px 30px rgba(0, 0, 0, 0.5);
+  }
+  .cells { display: grid; gap: 8px; }
+  .cells.two { grid-template-columns: 1fr 1fr; }
+  .cell {
+    display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 10px;
+    border-radius: 14px; background: rgba(255, 255, 255, 0.06); border: 1px solid transparent; font-size: 16px; color: var(--text); white-space: nowrap;
+  }
+  .cells.two .cell:has(.icon) { justify-content: flex-start; }
+  .cell.on { background: color-mix(in srgb, var(--tint) 18%, transparent); border-color: color-mix(in srgb, var(--tint) 60%, transparent); }
+  .cell .icon .glyph { width: 15px; height: 15px; }
+  .calendar { padding: 0 4px; }
+  .cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+  .cal-head .spacer { flex: 1; }
+  .cal-title { font-size: 17px; font-weight: 600; padding-left: 6px; }
+  .cal-head button { width: 40px; height: 40px; display: grid; place-items: center; color: var(--link); }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; text-align: center; }
+  .weekday { font-size: 12px; font-weight: 600; color: var(--tertiary); padding: 4px 0; }
+  .day { height: 42px; width: 42px; margin: 0 auto; border-radius: 50%; font-size: 19px; font-variant-numeric: tabular-nums; }
+  .day.today { color: var(--link); font-weight: 600; }
+  .day.on { background: rgba(47, 91, 255, 0.25); color: var(--link); font-weight: 600; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; }
+  .scroll-chips { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; padding: 8px 0; scrollbar-width: none; }
+  .scroll-chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; height: 34px; padding: 0 14px; border-radius: 999px; background: var(--chip); color: var(--text-soft); font-size: 15px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+  .chip.on { background: rgba(47, 91, 255, 0.3); border-color: var(--accent); color: #fff; animation: chip-on 0.35s var(--spring); }
+  button { transition: transform 0.35s var(--spring), background-color 0.2s, color 0.2s, opacity 0.2s; padding: 0; }
+  button:active:not(:disabled) { transform: scale(0.96); transition-duration: 0.08s; }
+  button:disabled { opacity: 1; }
+  .tertiary { color: var(--tertiary); }
+  .num { font-variant-numeric: tabular-nums; }
+  .grow { flex: 1; }
+  .primary { margin: 0; }
+  /* On a short screen the form scrolls and the keypad stays */
+  .form { min-height: 0; overflow: hidden auto; scrollbar-width: none; }
+  .sheet-head, .amount-block, .bottom-panel { flex: none; }
+  .segment { flex: 1; position: relative; display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); }
+  .segment::before { content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 3); border-radius: 999px; background: rgba(255, 255, 255, 0.16); transition: transform 0.35s var(--ease); }
+  .segment[data-on="income"]::before { transform: translateX(100%); }
+  .segment[data-on="investment"]::before { transform: translateX(200%); }
+  .segment button { position: relative; min-height: 36px; font-size: 15px; font-weight: 500; color: var(--secondary); }
+  .segment [aria-pressed="true"] { color: var(--text); }
+  .date-line { justify-content: space-between; align-items: center; font-size: 13px; color: var(--secondary); }
+  .again { height: 26px; padding: 0 10px; border-radius: 999px; background: var(--chip); color: var(--link); font-size: 13px; font-weight: 500; }
+  .unit { font-size: 15px; font-weight: 500; color: var(--secondary); }
+  .scroll-chips.memo { margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter) 10px; }
+  .chip.plus { display: grid; place-items: center; width: 44px; }
+  .chip.plus .glyph { width: 16px; height: 16px; }
+  .pair, .flow { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+  .flow > .glyph { flex: none; width: 16px; height: 16px; color: var(--tertiary); }
+  .menu-field { position: relative; flex: 1; min-width: 0; text-align: left; }
+  .menu-field .name { display: block; font-size: 13px; font-weight: 500; color: var(--secondary); }
+  .menu-field .value { display: flex; align-items: center; gap: 4px; min-height: 32px; font-size: 16px; }
+  .menu-field .value > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu-field .value .glyph { flex: none; width: 13px; height: 13px; color: var(--tertiary); }
+  .menu-field .dim { color: var(--secondary); }
+  .menu-field select { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; }
+  .cell { overflow: hidden; }
+  .cell .icon { width: 30px; height: 30px; font-size: 13px; font-weight: 700; }
+  .form-row .picked .icon { width: 28px; height: 28px; }
+  .two-lines { display: grid; min-width: 0; text-align: left; font-size: 15px; line-height: 1.25; }
+  .two-lines > * { overflow: hidden; text-overflow: ellipsis; }
+  .two-lines small { font-size: 11px; color: var(--tertiary); }
+  .cells { max-height: 46dvh; overflow-y: auto; scrollbar-width: none; }
+  .cal-head .flip { rotate: 180deg; }
+  .cal-head .glyph { width: 20px; height: 20px; }
+  .time-row { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 6px; font-size: 16px; }
+  .time-row input { min-width: 90px; height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--chip); color: var(--text); font: inherit; text-align: center; }
+  .delete { width: 100%; min-height: 44px; font-size: 15px; color: var(--negative); }
+  .sheet { line-height: 1.25; }
+  /* Safari's bars leave less height than the app has */
+  @media (max-height: 740px) {
+    .key { min-height: 44px; }
+    .keypad { gap: 7px; }
+    .keypad + .primary { margin-top: 9px; height: 50px; }
+    .figures { min-height: 58px; }
+    .figures .headline { font-size: 48px; }
+    .form-row { min-height: 45px; }
+    .day { height: 38px; width: 38px; }
+    /* Back as soon as the keypad is put away */
+    .sheet:has(.keypad) :is(.pair, .divider:has(+ .pair)) { display: none; }
+  }
+}

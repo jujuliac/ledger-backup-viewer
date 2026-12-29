@@ -1,9 +1,10 @@
+import { glyph, icon, openEntry, tint } from "./entry.js";
 import { openDatabase } from "./sqlite.js";
 import {
-  allEntries, assetText, balance, breakdown, budgetSpent, cents, choices, exportFile, inMonth, money, notImported, readLedger, totals,
+  allEntries, assetText, balance, breakdown, budgetSpent, choices, exportFile, inMonth, money, notImported, readLedger, totals,
 } from "./ledger.js";
 
-const app = document.querySelector("#app"), sheet = document.querySelector("#sheet"), toast = document.querySelector("#toast");
+const app = document.querySelector("#app"), toast = document.querySelector("#toast");
 
 // Only new entries and the names the form offers are remembered; the opened
 // ledger itself is gone when the page closes
@@ -14,7 +15,9 @@ const remember = (key, value) => {
   try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
 };
 let pending = stored("ledger-backup.pending", []);
-let form = stored("ledger-backup.choices", null);
+let form = stored("ledger-backup.form", null);
+// From the first version of this page, with fewer names in it
+localStorage.removeItem("ledger-backup.choices");
 let ledger = null, source = "", tab = "list", search = "";
 let month = firstOf(new Date());
 
@@ -38,8 +41,6 @@ function el(tag, attributes = {}, ...children) {
 
 let toastTimer;
 function say(text) {
-  // An open dialog covers everything outside it
-  (sheet.open ? sheet : document.body).append(toast);
   toast.textContent = text;
   toast.classList.add("on");
   clearTimeout(toastTimer);
@@ -59,7 +60,7 @@ async function open() {
     const stamp = file.name.match(/(\d{4})-(\d\d)-(\d\d) (\d\d)(\d\d)\d\d/);
     source = stamp ? `${+stamp[2]}/${+stamp[3]} ${stamp[4]}:${stamp[5]}` : file.name;
     form = choices(ledger);
-    remember("ledger-backup.choices", form);
+    remember("ledger-backup.form", form);
     month = firstOf(new Date());
     tab = "list";
     search = "";
@@ -74,17 +75,24 @@ function draw() {
 function startScreen() {
   return [
     el("h1", {}, "記帳備用"),
-    el("p.lead", {}, "App 打不開時，用備份檔查帳，也可以先記新的帳。"),
+    el("p.lead", {}, "App 打不開時，先在這裡記帳和查帳。"),
+    form ? el("p.note", {}, "按右下角的 ＋ 就能記帳。要看以前的帳，再選備份檔。") : null,
     el("button.primary", { onclick: () => picker.click() }, "選擇備份檔"),
     el("p.note", {}, "備份檔在「檔案」App 的 iCloud 雲碟，檔名是「Ledger」開頭，選日期最新的那個。"),
-    form ? el("button.plain", { onclick: () => entrySheet() }, "不開備份，直接記一筆") : null,
     pendingCard(pending),
     pending.length ? pendingRows() : null,
     el("p.note", {}, "帳本只會留在這支手機上，不會上傳。關掉網頁後要重新選一次檔案。"),
+    form ? addButton() : null,
   ].filter(Boolean);
 }
 
-const pendingRows = () => el(".card", {}, allEntries(null, pending).map(row));
+function addButton() {
+  const button = el("button.add", { onclick: () => record(), "aria-label": "記一筆" });
+  button.innerHTML = glyph("ui.+");
+  return button;
+}
+
+const pendingRows = () => el(".card", {}, allEntries(null, pending, form).map(row));
 
 function pendingCard(waiting) {
   if (!pending.length) return null;
@@ -94,9 +102,8 @@ function pendingCard(waiting) {
       el("button.plain", { onclick: () => { pending = []; remember("ledger-backup.pending", pending); draw(); } }, "從這裡清掉"));
   }
   return el(".card.notice", {},
-    el("p", {}, `有 ${waiting.length} 筆新帳還沒匯回 App`),
-    el("p.note", {}, "它們只存在這個瀏覽器裡，記完請先匯出一份存好。App 恢復後，到「設定 › 備份與匯入 › 匯入備用網頁的記錄（Import from the backup page）」選這個檔案。"),
-    el("button.primary", { onclick: () => save(waiting) }, "匯出新帳"));
+    el(".line", {}, el("p", {}, `${waiting.length} 筆還沒匯回 App`), el("button.small", { onclick: () => save(waiting) }, "匯出")),
+    el("p.note", {}, "只存在這個瀏覽器裡，記完請匯出存一份。App 恢復後到 Settings › Backup & import › Import from the backup page 選它。"));
 }
 
 async function save(waiting) {
@@ -112,7 +119,7 @@ async function save(waiting) {
 }
 
 function ledgerScreen() {
-  const waiting = notImported(pending, ledger), entries = allEntries(ledger, pending);
+  const waiting = notImported(pending, ledger), entries = allEntries(ledger, pending, form);
   const shown = inMonth(entries, month), sum = totals(shown);
   const move = (by) => () => { month = new Date(month.getFullYear(), month.getMonth() + by, 1); draw(); };
   const tabs = { list: "明細", stats: "統計", assets: "資產" };
@@ -130,7 +137,7 @@ function ledgerScreen() {
       el(".figures", {}, figure("支出", sum.expense, ""), figure("收入", sum.income, ".plus"), figure("投入", sum.investment, "")),
       ...(tab === "stats" ? statsTab(shown) : listTab(entries, shown)),
     ]),
-    el("button.add", { onclick: () => entrySheet(), "aria-label": "記一筆" }, "+"),
+    addButton(),
   ].filter(Boolean);
 }
 
@@ -162,14 +169,17 @@ function days(entries, withYear) {
 }
 
 function row(entry) {
-  const sign = { expense: "−", income: "+", investment: "" }[entry.kind];
+  const sign = entry.amountCents < 0 ? "" : { expense: "−", income: "+", investment: "" }[entry.kind];
+  const mark = el("span");
+  mark.innerHTML = icon(entry.symbol, entry.colorHex);
+  tint(mark);
   const body = [
-    el("i.dot", { color: entry.colorHex }),
+    mark,
     el("span.what", {}, el("b", {}, entry.name || entry.leaf),
       el("small", {}, [entry.name && entry.name !== entry.leaf ? entry.leaf : entry.main, entry.pending ? "待匯回" : null].filter(Boolean).join(" · "))),
     el(`span.amount${entry.kind === "income" ? ".plus" : ""}`, {}, sign + money(entry.amountCents)),
   ];
-  return entry.pending ? el("button.row", { onclick: () => entrySheet(entry.pending) }, body) : el(".row", {}, body);
+  return entry.pending ? el("button.row", { onclick: () => record(entry.pending) }, body) : el(".row", {}, body);
 }
 
 function statsTab(shown) {
@@ -204,60 +214,34 @@ function assetsTab(entries) {
   ];
 }
 
-function entrySheet(editing = null) {
+function record(editing = null) {
   if (!form) return say("請先選一次備份檔，才有分類可以選。");
-  const now = editing ? new Date(editing.date) : new Date();
-  const local = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  let kind = editing?.kind ?? "expense", main = editing?.category[0], leaf = editing?.category[1];
-  const amount = el("input.big", { type: "text", inputMode: "decimal", placeholder: "0", autocomplete: "off", "aria-label": "金額",
-    value: editing ? money(editing.amountCents).replaceAll(",", "") : "" });
-  const name = el("input", { type: "text", placeholder: "備註（可以不填）", maxLength: 100, value: editing?.name ?? "", "aria-label": "備註" });
-  const date = el("input", { type: "datetime-local", value: local, "aria-label": "日期" });
-  const account = el("select", { "aria-label": "帳戶" }, el("option", { value: "" }, "不記帳戶"), form.accounts.map((a) => el("option", { value: a }, a)));
-  account.value = editing ? editing.account ?? "" : form.usualAccount ?? "";
-  const kinds = el(".tabs"), mainChips = el(".chips"), leafChips = el(".chips");
-
-  const chip = (title, on, pick, colorHex) => el("button.chip", { type: "button", "aria-pressed": String(on), onclick: pick, color: colorHex }, title);
-  const drawChoices = () => {
-    const mains = form.mains.filter((m) => m.kind === kind);
-    const picked = mains.find((m) => m.name === main) ?? (mains.length === 1 ? mains[0] : null);
-    main = picked?.name;
-    if (!picked?.children.includes(leaf)) leaf = picked?.children.length === 1 ? picked.children[0] : undefined;
-    kinds.replaceChildren(...[["expense", "支出"], ["income", "收入"]].map(([key, title]) =>
-      el("button", { type: "button", "aria-pressed": String(kind === key), onclick: () => { kind = key; drawChoices(); } }, title)));
-    mainChips.replaceChildren(...mains.map((m) => chip(m.name, m === picked, () => { main = m.name; leaf = undefined; drawChoices(); }, m.colorHex)));
-    leafChips.replaceChildren(...(picked?.children ?? []).map((c) => chip(c, c === leaf, () => { leaf = c; drawChoices(); }, picked.colorHex)));
-  };
-  drawChoices();
-
-  const store = (list, text) => {
-    if (!remember("ledger-backup.pending", list)) return say("存不進瀏覽器，這筆沒有記下來。請關掉私密瀏覽再試。");
+  const keep = (list, text) => {
+    if (!remember("ledger-backup.pending", list)) { say("存不進瀏覽器，這筆沒有記下來。請關掉私密瀏覽再試。"); return false; }
     pending = list;
-    sheet.close();
     draw();
     say(text);
+    return true;
   };
-  const submit = (event) => {
-    event.preventDefault();
-    const amountCents = cents(amount.value), day = new Date(date.value);
-    if (!amountCents) return say("請輸入金額");
-    if (!main || !leaf) return say("請選分類");
-    if (isNaN(day)) return say("請選日期");
-    const entry = { id: editing?.id ?? newId(), kind, amountCents, category: [main, leaf], name: name.value.trim(), date: day.toISOString().replace(/\.\d+Z$/, "Z"), account: account.value || null };
-    store(editing ? pending.map((p) => (p.id === editing.id ? entry : p)) : [...pending, entry], editing ? "已更新" : "記好了，記得匯出");
-    navigator.storage?.persist?.();
-  };
-  sheet.replaceChildren(el("form", { onsubmit: submit, noValidate: true },
-    el(".sheet-top", {}, el("button.link", { type: "button", onclick: () => sheet.close() }, "取消"),
-      el("b", {}, editing ? "修改這筆" : "記一筆"), el("button.link", { type: "submit" }, "儲存")),
-    kinds, amount, el("h2", {}, "分類"), mainChips, leafChips, el("h2", {}, "備註、日期、帳戶"), name, date, account,
-    editing ? el("button.plain.danger", { type: "button", onclick: () => store(pending.filter((p) => p.id !== editing.id), "已刪除") }, "刪除這筆") : null));
-  sheet.showModal();
-  if (!editing) amount.focus();
+  openEntry(editing, {
+    form: withNewNames(form), entries: allEntries(ledger, pending, form),
+    save: (entry, isNew) => {
+      navigator.storage?.persist?.();
+      return keep(isNew ? [...pending, entry] : pending.map((p) => (p.id === entry.id ? entry : p)),
+        isNew ? `已記 ${entry.name || entry.to || entry.category[1]} ${money(entry.amountCents)}` : "已更新");
+    },
+    remove: (entry) => keep(pending.filter((p) => p.id !== entry.id), "已刪除"),
+  });
 }
 
-function newId() {
-  return crypto.randomUUID?.() ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+// Subcategories typed here are offered again, though the backup lacks them
+function withNewNames(form) {
+  const merged = structuredClone(form);
+  for (const p of pending) {
+    const main = p.newCategory && merged[p.kind].find((m) => m.name === p.category[0]);
+    if (main && !main.children.includes(p.category[1])) main.children.push(p.category[1]);
+  }
+  return merged;
 }
 
 draw();
