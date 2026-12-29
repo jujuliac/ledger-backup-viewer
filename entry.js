@@ -28,7 +28,7 @@ ticker.setAttribute("aria-hidden", "true");
 ticker.innerHTML = '<input type="checkbox" switch tabindex="-1">';
 ticker.addEventListener("click", (event) => event.stopPropagation());
 document.body.append(ticker);
-const haptic = () => (navigator.vibrate ? navigator.vibrate(8) : ticker.click());
+export const haptic = () => (navigator.vibrate ? navigator.vibrate(8) : ticker.click());
 
 let draft = null, shownPanel = null, context = null;
 
@@ -45,15 +45,22 @@ function missing() {
   return !main() ? "category" : !picks().sub ? "sub" : null;
 }
 
+// The day picked on the calendar, at the time it is now
+function startOn(day) {
+  const now = new Date();
+  if (day) now.setFullYear(day.getFullYear(), day.getMonth(), day.getDate());
+  return now;
+}
+
 // `context`: form (names to pick from), entries (for suggestions), save(entry,
-// isNew) → whether it was kept, remove(entry)
+// isNew) → whether it was kept, remove(entry), day (a new entry starts on it)
 export function openEntry(editing, given) {
   context = given;
   const { form } = given;
   const fresh = () => ({ main: null, sub: null, budget: form.budgets[0] ?? "", byHand: false, account: form.usualAccount });
   draft = {
     editing, side: editing?.kind ?? "expense", calc: calcOf(editing ? typed(editing.amountCents) : ""),
-    panel: editing ? "done" : "amount", when: editing ? new Date(editing.date) : new Date(), note: editing?.name ?? "", addingSub: false,
+    panel: editing ? "done" : "amount", when: editing ? new Date(editing.date) : startOn(given.day), note: editing?.name ?? "", addingSub: false,
     picks: { expense: fresh(), income: fresh(), investment: { account: form.investAccount, to: null, quantity: "" } },
   };
   // Income usually has one category; nothing to choose

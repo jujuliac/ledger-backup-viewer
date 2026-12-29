@@ -10,7 +10,17 @@ export function readLedger(db) {
     budgets: db.rows("budget").sort(order),
     assets: db.rows("asset").sort(order).map((a) => ({ ...a, balanceAsOf: when(a.balanceAsOf) })),
     entries: db.rows("entry").map((e) => ({ ...e, date: when(e.date) })),
+    rules: db.rows("recurringRule").map((r) => ({ ...r, nextDate: when(r.nextDate) })),
+    snapshots: db.rows("assetSnapshot").sort((a, b) => (a.day < b.day ? -1 : 1)),
+    extras: extrasIn(db),
   };
+}
+
+// What the app adds to the copy it uploads (WebLedger.swift), as none of it is
+// in the database: prices, and the shared ledger's part. An ordinary backup
+// has none of it.
+function extrasIn(db) {
+  try { return JSON.parse(db.rows("webExtras")[0]?.json ?? "null"); } catch { return null; }
 }
 
 // What the entry form needs, small enough to remember between visits: names
@@ -79,24 +89,30 @@ export function notImported(pending, ledger) {
   return pending.filter((p) => !known.has(sourceId(p)));
 }
 
+// An entry with the names of its category, holding and account beside it
+function describe(ledger) {
+  const byId = new Map(ledger?.categories.map((c) => [c.id, c]));
+  const names = new Map(ledger?.assets.map((a) => [a.id, a.name]));
+  return (e) => {
+    const leaf = byId.get(e.categoryId), main = byId.get(leaf?.parentId) ?? leaf;
+    return {
+      ...e, to: names.get(e.toAccountId) ?? null, account: names.get(e.accountId) ?? null,
+      symbol: main?.symbol ?? "tag", leafSymbol: leaf?.symbol, leaf: leaf?.name ?? "未分類", main: main?.name ?? "未分類",
+      colorHex: main?.colorHex ?? 0x8d93a6, leafColorHex: leaf?.colorHex,
+    };
+  };
+}
+
 // Backup entries and new ones in one shape, newest first
 export function allEntries(ledger, pending, form = null) {
-  const byId = new Map(ledger?.categories.map((c) => [c.id, c]));
-  const holdings = new Map(ledger?.assets.map((a) => [a.id, a.name]));
-  const old = (ledger?.entries ?? []).map((e) => {
-    const leaf = byId.get(e.categoryId), main = byId.get(leaf?.parentId) ?? leaf;
-    // An investment goes by what was bought, as in the app
-    const to = holdings.get(e.toAccountId) ?? null, account = holdings.get(e.accountId) ?? null;
-    const name = e.name || (e.kind === "investment" ? to : "") || "";
-    return { ...e, name, to, account, symbol: main?.symbol ?? "tag", leaf: leaf?.name ?? "未分類", main: main?.name ?? "未分類", colorHex: main?.colorHex ?? 0x8d93a6 };
-  });
+  const old = (ledger?.entries ?? []).map(describe(ledger));
   const mains = new Map(ledger?.categories.filter((c) => c.parentId === null).map((c) => [c.name, c]));
   const added = notImported(pending, ledger).map((p) => {
     const main = mains.get(p.category[0]), known = form?.[p.kind]?.find?.((m) => m.name === p.category[0]);
     const chosen = ledger?.budgets.find((b) => b.name === p.budget)?.id ?? null;
     const usual = main?.budgetId ?? ledger?.budgets.find((b) => b.isPrimary)?.id ?? null;
     return {
-      ...p, name: p.name || p.to || "", date: new Date(p.date), pending: p, main: p.category[0], leaf: p.category[1],
+      ...p, name: p.name || "", date: new Date(p.date), pending: p, main: p.category[0], leaf: p.category[1],
       colorHex: main?.colorHex ?? known?.colorHex ?? 0x7ce0b5, symbol: main?.symbol ?? known?.symbol ?? "chart.line.uptrend.xyaxis",
       // "" is 不計入預算; entries from before the budget could be picked have none
       budgetId: p.kind === "income" ? null : p.budget === "" ? null : chosen ?? usual,
@@ -113,23 +129,78 @@ export function totals(entries) {
   return { expense: sum("expense"), income: sum("income"), investment: sum("investment") };
 }
 
-// Spending per main category with its subcategories, biggest first
-export function breakdown(entries) {
-  const mains = new Map();
-  for (const e of entries) {
-    if (e.kind !== "expense") continue;
-    const main = mains.get(e.main) ?? { name: e.main, colorHex: e.colorHex, cents: 0, leaves: new Map() };
-    main.cents += e.amountCents;
-    main.leaves.set(e.leaf, (main.leaves.get(e.leaf) ?? 0) + e.amountCents);
-    mains.set(e.main, main);
-  }
-  const biggest = (a, b) => b.cents - a.cents;
-  return [...mains.values()].sort(biggest).map((m) =>
-    ({ ...m, leaves: [...m.leaves].map(([name, cents]) => ({ name, cents })).sort(biggest) }));
+// ---------- As in LedgerStore ----------
+
+export const primaryBudget = (ledger) => ledger.budgets.find((b) => b.isPrimary) ?? null;
+const monthOf = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+
+// A month's entries as 統計 and the budgets count them: with 納入共用支出 on in
+// the app, its stand-ins for shared spending take the place of the entries
+// they stand for
+export function counted(ledger, entries, month) {
+  const own = inMonth(entries, month), overlay = ledger.extras?.includeShared && ledger.extras.overlays?.[monthOf(month)];
+  if (!overlay) return own;
+  const removed = new Set(overlay.remove);
+  const named = describe(ledger), added = overlay.add.map((e, i) => named({ ...e, id: `shared-${i}`, kind: "expense", date: new Date(e.date), isShared: true }));
+  return [...own.filter((e) => !removed.has(e.id)), ...added].sort((a, b) => b.date - a.date);
 }
 
-export const budgetSpent = (budget, entries) =>
-  entries.reduce((sum, e) => sum + (e.budgetId === budget.id && e.kind !== "income" ? e.amountCents : 0), 0);
+export const isIn = (filter) => (e) =>
+  filter === "all" ? e.kind === "expense" : filter === "income" ? e.kind === "income" : e.budgetId === filter && e.kind !== "income";
+
+// Main categories (subcategories for income), biggest first
+export const categoryTotals = (entries, filter) => grouped(entries.filter(isIn(filter)), filter === "income" ? "leaf" : "main");
+export const subTotals = (entries, filter, main) => grouped(entries.filter((e) => e.main === main && isIn(filter)(e)), "leaf");
+
+function grouped(entries, by) {
+  const found = new Map();
+  for (const e of entries) {
+    const row = found.get(e[by]) ?? {
+      name: e[by], cents: 0, count: 0, entries: [],
+      colorHex: by === "leaf" ? e.leafColorHex ?? e.colorHex : e.colorHex, symbol: by === "leaf" ? e.leafSymbol ?? e.symbol : e.symbol,
+    };
+    row.cents += e.amountCents;
+    row.count += 1;
+    row.entries.push(e);
+    found.set(e[by], row);
+  }
+  return [...found.values()].sort((a, b) => b.cents - a.cents);
+}
+
+export const budgetSpent = (ledger, budget, entries, month) => counted(ledger, entries, month)
+  .reduce((sum, e) => sum + (e.budgetId === budget.id && e.kind !== "income" ? e.amountCents : 0), 0);
+
+// The month's amount plus what earlier months left over, when it rolls over
+export function budgetAvailable(ledger, budget, entries, month) {
+  let available = budget.amountCents;
+  if (budget.rolloverSince) {
+    const since = when(budget.rolloverSince);
+    for (let past = new Date(since.getFullYear(), since.getMonth(), 1); past < month; past = new Date(past.getFullYear(), past.getMonth() + 1, 1)) {
+      available += budget.amountCents - budgetSpent(ledger, budget, entries, past);
+    }
+  }
+  return available;
+}
+
+// 今日可花: what's left of the main budget over the days left, today included,
+// with this month's automatic bills still to come held back
+export function dailyBudget(ledger, entries, now = new Date()) {
+  const month = new Date(now.getFullYear(), now.getMonth(), 1), next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const budget = primaryBudget(ledger), total = budget ? budgetAvailable(ledger, budget, entries, month) : 0;
+  const counts = (e) => (e.pending || e.isShared ? budget && e.budgetId === budget.id : e.countsTowardBudget);
+  const spent = counted(ledger, entries, month).reduce((sum, e) => sum + (e.kind === "expense" && counts(e) ? e.amountCents : 0), 0);
+  const budgetOf = (id) => {
+    const leaf = ledger.categories.find((c) => c.id === id), main = ledger.categories.find((c) => c.id === leaf?.parentId) ?? leaf;
+    return main?.budgetId ?? budget?.id;
+  };
+  const reserved = ledger.rules.filter((r) => !r.isPaused && r.kind === "expense" && r.nextDate >= month && r.nextDate < next
+    && budget && (r.budgetId ?? budgetOf(r.categoryId)) === budget.id).reduce((sum, r) => sum + r.amountCents, 0);
+  const days = Math.round((next - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5), left = total - spent - reserved;
+  // Whole dollars, rounded down so the figure never overstates
+  return { total, spent, reserved, days, left, perDay: left > 0 ? Math.floor(left / days / 100) * 100 : 0 };
+}
+
+// ---------- Assets ----------
 
 // The balance typed last, moved by every entry dated after it
 export function balance(asset, entries) {
@@ -146,12 +217,38 @@ export function balance(asset, entries) {
 
 const coins = ["BTC", "ETH", "SOL", "BNB", "USDT", "USDC", "MX"];
 const scaleOf = (asset) => (coins.includes(asset.currency) ? 1e8 : 100);
+export const isStock = (asset) => /^\d/.test(asset.currency);
 export function assetText(asset, amount) {
   if (asset.currency === "TWD") return money(amount);
   const text = (amount / scaleOf(asset)).toLocaleString("en-US", { maximumFractionDigits: 8 });
-  return /^\d/.test(asset.currency) ? `${text} 股` : `${text} ${asset.currency}`;
+  return isStock(asset) ? `${text} 股` : `${asset.currency} ${text}`;
 }
 
+// In NT$ at the prices the app last had; null when it had none for it
+export function inTWD(ledger, asset, entries) {
+  const amount = balance(asset, entries);
+  if (asset.currency === "TWD") return amount;
+  const rate = ledger.extras?.rates?.[asset.currency];
+  return rate ? Math.round((amount / scaleOf(asset)) * rate * 100) : null;
+}
+
+// Every day's total from `start`: the recorded ones, and before the first of
+// those an estimate worked back from income and spending
+export function assetTrend(ledger, entries, start) {
+  const recorded = ledger.snapshots.map((s) => ({ date: new Date(`${s.day}T00:00`), cents: s.totalCents })).filter((p) => !start || p.date >= start);
+  const first = recorded[0], from = start ?? entries.at(-1)?.date;
+  if (!first || !from) return recorded;
+  const flows = entries.filter((e) => e.date < first.date && e.date >= from && e.kind !== "investment");
+  const estimate = [], step = start ? 1 : 7;
+  let net = 0, i = 0;
+  for (let end = first.date; end > from; end = new Date(end.getFullYear(), end.getMonth(), end.getDate() - step)) {
+    for (; i < flows.length && flows[i].date >= end; i++) net += flows[i].kind === "income" ? flows[i].amountCents : -flows[i].amountCents;
+    estimate.unshift({ date: new Date(end - 1000), cents: first.cents - net });
+  }
+  return [...estimate, ...recorded];
+}
+
+export const signed = (cents) => (cents > 0 ? "+" : "") + money(cents);
 export function money(cents) {
   const text = (Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
   return (cents < 0 ? "−" : "") + text;

@@ -18,7 +18,10 @@ let form = stored("ledger-backup.form", null);
 // From the first version of this page, with fewer names in it
 localStorage.removeItem("ledger-backup.choices");
 let ledger = null, source = "";
-const screens = ledgerScreens({ record: (p) => record(p), redraw: () => draw(), note: () => "待匯回" });
+const screens = ledgerScreens({
+  record: (p) => record(p), redraw: () => draw(), note: () => "待匯回", locked: () => say("以前的帳要在 App 裡改"),
+  settings: ({ group, option }) => [group("資料", option("ui.file", 0x5cd6ff, `備份：${source}`, "換一份備份檔", () => picker.click()))],
+});
 
 let toastTimer;
 function say(text) {
@@ -98,12 +101,7 @@ async function save(waiting) {
 }
 
 function ledgerScreen() {
-  return [
-    el(".source", {}, el("span", {}, `備份：${source}`), el("button.link", { onclick: () => picker.click() }, "換一份")),
-    pendingCard(notImported(pending, ledger)),
-    ...screens.body(ledger, allEntries(ledger, pending, form)),
-    addButton(),
-  ].filter(Boolean);
+  return [...screens.body(ledger, allEntries(ledger, pending, form), [pendingCard(notImported(pending, ledger))]), addButton()];
 }
 
 function record(editing = null) {
@@ -116,7 +114,7 @@ function record(editing = null) {
     return true;
   };
   openEntry(editing, {
-    form: withNewNames(form), entries: allEntries(ledger, pending, form),
+    day: screens.day(), form: withNewNames(form), entries: allEntries(ledger, pending, form),
     save: (entry, isNew) => {
       navigator.storage?.persist?.();
       return keep(isNew ? [...pending, entry] : pending.map((p) => (p.id === entry.id ? entry : p)),
