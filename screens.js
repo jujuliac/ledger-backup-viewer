@@ -271,7 +271,7 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
       const size = cents > 0 ? 4 + 6 * Math.sqrt(cents / peak) : 4;
       return el(`button${on ? ".on" : sameDay(day, today) ? ".now" : ""}${cents === undefined ? ".quiet" : ""}`, {
         "aria-label": cents ? tr`${short(day)} 支出 ${money(cents)}` : short(day), "aria-pressed": String(on), onclick: act(() => { picked = on ? null : day; }),
-      }, el("span", {}, String(n)), cents === undefined ? null : el(`i${cents > 0 ? "" : ".plain"}`, { css: { width: `${size}px`, height: `${size}px` } }));
+      }, el("span", {}, String(n)), cents === undefined ? null : el(`i${cents > 0 ? "" : ".unspent"}`, { css: { width: `${size}px`, height: `${size}px` } }));
     });
     const grid = el(".weeks", {}, el(".cells", {}, cells));
     const fold = () => {

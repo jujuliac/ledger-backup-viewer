@@ -113,7 +113,7 @@ main .search { width: 100%; height: 44px; margin: 12px 0 0; padding: 0 14px; bor
 .cells { grid-auto-rows: 40px; justify-items: center; transition: transform 0.42s var(--ease); }
 .cells button { position: relative; width: 38px; height: 38px; margin: 1px 0; padding-bottom: 8px; border-radius: 11px; font-size: 15px; line-height: 1; }
 .cells button i { position: absolute; left: 50%; top: 28px; translate: -50% -50%; border-radius: 50%; background: #ff9f43; }
-.cells button i.plain { background: var(--tertiary); }
+.cells button i.unspent { background: var(--tertiary); }
 .cells .quiet { color: var(--tertiary); }
 .cells .now { background: rgba(255, 255, 255, 0.12); color: var(--text); }
 .cells .on { background: #fff; color: #020204; font-weight: 600; }
