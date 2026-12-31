@@ -40,12 +40,13 @@ const mark = (name) => markup(glyph(name)).firstChild;
 const badge = (symbol, color) => markup(icon(symbol, color)).firstChild;
 
 // `redraw()` draws the page again; `record(pending)` opens a new entry to
-// change it; `locked()` is a tap on one that only the app can change;
+// change it; `change(entry)` opens one already in the ledger, on a page that
+// can change those; `locked()` is a tap on one that can't be changed here;
 // `note(pending)` the small label a new entry carries (or null); `sides()` the
 // 個人／共用 switch (or null); `settings()` the page's own 設定 groups;
 // `shared()` what is known of the shared ledger (or null): { cents, estimated,
 // partner, trip, open }
-export function ledgerScreens({ record, redraw, locked, note, sides = () => null, settings = () => [], shared = () => null, start = "list" }) {
+export function ledgerScreens({ record, change = null, redraw, locked, note, sides = () => null, settings = () => [], shared = () => null, start = "list" }) {
   let ledger = EMPTY, entries = [], tab = start, page = null, sheet = null;
   let month = firstOf(new Date()), statsMonth = month, picked = null, searching = false, search = "", filter = "all", range = "quarter", barMonth = 5;
   let view = { folded: false, hidden: false };
@@ -118,9 +119,9 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
       dated ? short(e.date) : null, e.name && e.name !== title ? e.name : null,
       e.kind === "investment" ? tr`投資轉出` : null, !top && off ? tr`不計入預算` : null, !top && budget && !budget.isPrimary && e.kind === "expense" ? budget.name : null,
       e.currency && e.currency !== "TWD" && e.originalCents ? `${e.currency} ${money(e.originalCents)}` : null,
-      e.isAutomatic ? tr`自動記錄` : null, e.pending ? note(e.pending) : null,
+      e.isAutomatic ? tr`自動記錄` : null, e.pending ?? e.change ? note(e.pending ?? e.change) : null,
     ].filter(Boolean).join(" · ");
-    return el("button.row", { onclick: () => { haptic(); closeSheet(); if (e.pending) record(e.pending); else locked(e); } },
+    return el("button.row", { onclick: () => { haptic(); closeSheet(); if (e.pending) record(e.pending); else if (change && !e.isShared) change(e); else locked(e); } },
       badge(e.leafSymbol ?? e.symbol, e.colorHex),
       el("span.what", {}, el("b", {}, categoryName(title)), details ? el("small", {}, details) : null),
       el(`span.amount.${e.kind}`, {}, amountOf(e),
@@ -457,7 +458,7 @@ export function ledgerScreens({ record, redraw, locked, note, sides = () => null
         [null, "zh", "en"].map((code) => el("button.option", { "aria-pressed": String(choice() === code), onclick: () => pickLanguage(code) },
           el("span.what", {}, languageTitle(code)), choice() === code ? svg("svg", { viewBox: "0 0 24 24", width: 18, height: 18, "aria-hidden": "true" },
             svg("path", { d: "m5 12 4 4L19 6", fill: "none", stroke: "currentColor", "stroke-width": 2 })) : null))))),
-      el("p.note", {}, tr`分類、預算、自動記錄和以前的帳，要在 App 裡改。`),
+      el("p.note", {}, change ? tr`分類、預算和自動記錄，要在 App 裡改。` : tr`分類、預算、自動記錄和以前的帳，要在 App 裡改。`),
     ];
   }
 

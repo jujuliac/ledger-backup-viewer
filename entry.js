@@ -54,7 +54,8 @@ function startOn(day) {
 }
 
 // `context`: form (names to pick from), entries (for suggestions), save(entry,
-// isNew) → whether it was kept, remove(entry), day (a new entry starts on it)
+// isNew) → whether it was kept, remove(entry), day (a new entry starts on it).
+// `editing.original`: what was paid in another currency, { currency, cents }
 export function openEntry(editing, given) {
   context = given;
   const { form } = given;
@@ -256,7 +257,8 @@ function update() {
   fitHeadline(headline);
   fitExpression(q("#expression"), calcExpression(d.calc) || " ");
   const last = d.side === "investment" && calcEmpty(d.calc) ? habit(context.entries, picks().to) : null;
-  q("#amountNote").innerHTML = d.side !== "investment" ? "" : last ? `<button class="again" data-action="again" data-value="${last.cents}">${tr`沿用上次 ${money(last.cents)}`}</button>` : tr`實際扣款`;
+  const paid = d.editing?.original;
+  q("#amountNote").innerHTML = paid ? (total() === d.editing.amountCents ? tr`原為 ${paid.currency} ${money(paid.cents)}` : tr`改記為台幣`) : d.side !== "investment" ? "" : last ? `<button class="again" data-action="again" data-value="${last.cents}">${tr`沿用上次 ${money(last.cents)}`}</button>` : tr`實際扣款`;
   const save = q("#save");
   if (!save) return;
   save.disabled = typing && !amountOK();
@@ -397,7 +399,7 @@ function save() {
   if (context.save(entry, !d.editing)) close();
 }
 
-function newId() {
+export function newId() {
   return crypto.randomUUID?.() ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => two(b.toString(16))).join("");
 }
 

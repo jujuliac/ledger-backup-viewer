@@ -255,13 +255,87 @@ export function money(cents) {
   return (cents < 0 ? "−" : "") + text;
 }
 
+// ---------- Changes to entries already in the ledger ----------
+
+const iso = (date) => date.toISOString().replace(/\.\d+Z$/, "Z");
+
+// A ledger's entry by names, as the entry form and the app's importer take one
+export function named(ledger, e) {
+  const { main, leaf, to, account } = describe(ledger)(e), holding = ledger.assets.find((a) => a.id === e.toAccountId);
+  return {
+    kind: e.kind, amountCents: e.amountCents, category: [main, leaf], name: e.name, date: iso(e.date), account,
+    budget: e.kind === "expense" ? ledger.budgets.find((b) => b.id === e.budgetId)?.name ?? "" : undefined, to,
+    quantity: holding && holding.currency !== "TWD" && e.toQuantity !== null ? (e.toQuantity / scaleOf(holding)).toFixed(8).replace(/\.?0+$/, "") : null,
+  };
+}
+
+// Which fields differ; the app changes those and leaves the rest alone
+export function changedFields(before, after) {
+  const kind = before.kind !== after.kind, invests = after.kind === "investment", to = invests && before.to !== after.to;
+  return Object.entries({
+    kind, amount: before.amountCents !== after.amountCents, name: before.name.trim() !== after.name.trim(), date: before.date !== after.date,
+    // An investment is filed by what it bought, so only along with that
+    category: kind || (invests ? to : before.category.join("\n") !== after.category.join("\n")),
+    account: kind || (before.account ?? null) !== (after.account ?? null),
+    budget: kind || (after.kind === "expense" && before.budget !== after.budget),
+    to: kind || to, quantity: kind || to || (invests && Number(before.quantity ?? 0) !== Number(after.quantity ?? 0)),
+  }).filter(([, differs]) => differs).map(([field]) => field);
+}
+
+// When a change is made, always after the entry's last one
+export const changeTime = (e) => iso(new Date(Math.max(Date.now(), +when(e.updatedAt) + 1000)));
+
+// The ledger as it will be once the app has taken in the changes made here;
+// follows WebEntryImporter.apply. A changed entry carries its `change`;
+// `removed` is what was deleted.
+export function withChanges(ledger, changes) {
+  if (!ledger || !changes.length) return ledger;
+  const byEntry = new Map(changes.map((p) => [p.edit.id, p])), categories = [...ledger.categories], removed = [];
+  const entries = ledger.entries.flatMap((e) => {
+    const p = byEntry.get(e.id);
+    // Changed later in the app, or not the entry it was made for
+    if (!p || p.edit.createdAt !== e.createdAt || when(e.updatedAt) >= new Date(p.edit.at)) return [e];
+    if (p.edit.delete) { removed.push({ entry: e, change: p }); return []; }
+    return [changedEntry({ ...ledger, categories }, e, p)];
+  });
+  return { ...ledger, categories, entries, removed };
+}
+
+function changedEntry(ledger, old, p) {
+  const e = { ...old, change: p }, has = (field) => p.edit.changed.includes(field), { categories, budgets, assets } = ledger;
+  if (has("kind")) e.kind = p.kind;
+  if (has("amount")) Object.assign(e, { amountCents: p.amountCents, currency: "TWD", originalCents: null });
+  if (has("name")) e.name = p.name;
+  if (has("date")) e.date = new Date(p.date);
+  if (has("category")) {
+    const main = categories.find((c) => c.parentId === null && c.kind === p.kind && c.name === p.category[0]);
+    let leaf = main && categories.find((c) => c.parentId === main.id && c.name === p.category[1]);
+    if (main && !leaf) categories.push(leaf = { ...main, id: `new-${p.id}`, parentId: main.id, name: p.category[1], isHidden: 0 });
+    if (leaf) e.categoryId = leaf.id;
+  }
+  if (has("account")) e.accountId = assets.find((a) => a.name === p.account && a.currency === "TWD")?.id ?? null;
+  const holding = assets.find((a) => a.name === p.to && a.group !== "cash");
+  if (e.kind !== "investment") e.toAccountId = e.toQuantity = null;
+  else {
+    if (has("to")) e.toAccountId = holding?.id ?? null;
+    if (has("to") || has("quantity")) e.toQuantity = holding && holding.currency !== "TWD" && p.quantity ? Math.round(Number(p.quantity) * scaleOf(holding)) : null;
+  }
+  if (has("budget")) {
+    const leaf = categories.find((c) => c.id === e.categoryId), usual = categories.find((c) => c.id === leaf?.parentId)?.budgetId ?? null;
+    e.budgetId = e.kind === "income" ? null : e.kind === "investment" ? usual
+      : p.budget === "" ? null : budgets.find((b) => b.name === p.budget)?.id ?? usual ?? primaryBudget(ledger)?.id ?? null;
+  }
+  e.countsTowardBudget = e.kind === "expense" && e.budgetId !== null && e.budgetId === primaryBudget(ledger)?.id ? 1 : 0;
+  return e;
+}
+
 // The file the app reads back under 匯入備用網頁的記錄
 export const exportFile = (pending) => JSON.stringify({
   format: "ledger-web-entries-v1",
   entries: pending.map((p) => ({
-    sourceId: sourceId(p), kind: p.kind, amountCents: p.amountCents, category: p.category,
+    sourceId: p.edit ? `edit-${p.id}` : sourceId(p), kind: p.kind, amountCents: p.amountCents, category: p.category,
     name: p.name, date: p.date, account: p.account,
     // Left out when they don't apply; the app then goes by the category
-    budget: p.budget, newCategory: p.newCategory, toAccount: p.to ?? undefined, quantity: p.quantity ?? undefined,
+    budget: p.budget, newCategory: p.newCategory, toAccount: p.to ?? undefined, quantity: p.quantity ?? undefined, edit: p.edit,
   })),
 }, null, 2);
